@@ -62,7 +62,7 @@ a { color: var(--cnu-link); }
 /* ---- 本文 ---- */
 main { min-width: 0; padding: 0 clamp(20px, 4vw, 56px); }
 main > section { max-width: 1120px; padding-top: 120px; }
-h2, .first h1 { font-size: clamp(25px, 2.7vw, 36px); font-weight: 800; line-height: 1.4; letter-spacing: -.01em; text-wrap: balance; }
+h2 { font-size: clamp(25px, 2.7vw, 36px); font-weight: 800; line-height: 1.4; letter-spacing: -.01em; text-wrap: balance; }
 h3 { font-size: 19px; font-weight: 700; line-height: 1.5; }
 p, h1, h2, h3, li { word-break: auto-phrase; line-break: strict; }
 .head p, .head h2, .first-text > p, .steps button { word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }
@@ -75,6 +75,7 @@ p, h1, h2, h3, li { word-break: auto-phrase; line-break: strict; }
 
 main > .first { max-width: 1560px; padding-top: 34px; }
 .first-text { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px 32px; margin-bottom: 28px; }
+.first h1 { font: 500 clamp(29px, 3vw, 46px)/1.4 "IBM Plex Sans JP", "LINE Seed JP", sans-serif; font-feature-settings: "palt"; letter-spacing: .01em; }
 .first-text > div { flex: 0 1 auto; }
 .get { display: flex; align-items: center; gap: 16px; margin-top: 16px; }
 .get span { color: var(--soft); font-size: 14px; }
