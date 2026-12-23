@@ -10,7 +10,8 @@ const enum LogLevel {
     ERROR = 3
 }
 
-const IS_PRODUCTION = typeof process !== 'undefined' && process.env.NODE_ENV === 'production';
+// ブラウザに process は無い。この形のままなら、ビルドの時に値へ置き換わる
+const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 const MIN_LEVEL: LogLevel = IS_PRODUCTION ? LogLevel.INFO : LogLevel.DEBUG;
 
 /** 拡張の更新で処理が途切れただけのもの。再読み込みを案内する（account.ts の watchUpdate）ので、記録しない */

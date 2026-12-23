@@ -185,5 +185,4 @@ export const initializeTactFeatures = (): void => {
     addBinderTab();
     addSyllabusTab();
     
-    console.log('TACT Portal カスタム機能が初期化されました');
 };
