@@ -1,6 +1,6 @@
 /** Google カレンダーとの通信。background で動く。 */
 import type { GoogleAccount } from "../../../types/calendar-sync";
-import { forget, getToken, LoginRequired, nativeAuth, USERINFO, webSession } from "./auth";
+import { forget, getToken, LoginRequired, USERINFO, usesWeb, webSession } from "./auth";
 export { LoginRequired } from "./auth";
 
 const EVENTS = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
@@ -51,7 +51,7 @@ export async function call(url: string, method = "GET", body?: unknown, wait = p
 }
 
 export async function getAccount(interactive = false): Promise<GoogleAccount> {
-    if (!nativeAuth()) return (await webSession(interactive)).account;
+    if (await usesWeb()) return (await webSession(interactive)).account;
     if (interactive) await getToken(true);
     const { sub, email, name, picture } = await call(USERINFO);
     return { id: sub, email, name: name ?? "", picture: picture ?? "" };

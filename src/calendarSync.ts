@@ -76,7 +76,7 @@ export function showSyncModal(): void {
   const kindBoxes: [keyof Kinds, HTMLInputElement][] = [['assignment', find('syncAssignments')], ['quiz', find('syncQuizzes')]];
   const auto = find<HTMLInputElement>('autoSyncEnabled'), interval = find<HTMLSelectElement>('syncIntervalInput');
   const sync = find<HTMLButtonElement>('syncButton'), restore = find<HTMLButtonElement>('clearSentBtn'), file = find<HTMLButtonElement>('icsButton');
-  let loggedIn = false;
+  let loggedIn = false, native = false;
 
   const say = (message: string, type: 'info' | 'success' | 'error' = 'info') => {
     status.className = `cs-sync-status cs-sync-status-${type}`;
@@ -116,11 +116,25 @@ export function showSyncModal(): void {
   const showLogin = () => {
     loggedIn = false;
     const login = button('Googleでログイン', true);
-    login.addEventListener('click', () => void work(login, 'ログインしています…', async () => {
-      const { account } = await request('calendarLogin');
-      showAccount(account!);
+    const open = (from: HTMLButtonElement, web: boolean) => work(from, 'ログインしています…', async () => {
+      try {
+        const { account } = await request('calendarLogin', { web });
+        showAccount(account!);
+      } catch (error) {
+        if (!loggedIn) throw error; // もう一方の画面でログインできた
+      }
       return 'ログインしました';
-    }));
+    });
+    login.addEventListener('click', () => {
+      void open(login, false);
+      // Chrome は、ログイン画面を出さないまま返事をしないことがある
+      if (native) setTimeout(() => {
+        if (loggedIn || !login.isConnected || !login.disabled) return;
+        const other = button('別の画面でログイン', true);
+        other.addEventListener('click', () => void open(other, true));
+        login.replaceWith(make('p', 'cs-sync-note', 'ログイン画面が出ない時は、こちらから開けます。'), other);
+      }, 5000);
+    });
     accounts.replaceChildren(make('p', '', '締切がGoogleカレンダーに入ります。'), login);
     update();
   };
@@ -146,7 +160,8 @@ export function showSyncModal(): void {
   };
   const loadAccount = async () => {
     try {
-      const { account, unavailable } = await request('calendarAccount');
+      const { account, unavailable, native: chromeLogin } = await request('calendarAccount');
+      native = !!chromeLogin;
       if (unavailable) {
         const title = 'カレンダーに保存';
         modal.querySelector('h2')!.textContent = title;

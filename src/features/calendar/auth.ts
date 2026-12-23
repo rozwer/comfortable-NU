@@ -76,11 +76,16 @@ export async function webSession(interactive: boolean): Promise<Session> {
     return session;
 }
 
-export const getToken = async (interactive: boolean) =>
-    nativeAuth() ? chromeToken(interactive) : (await webSession(interactive)).token;
+/** Chrome でも Web 認証でログインした */
+export const WEB = "calendarWebAuth";
+export const usesWeb = async () => !nativeAuth() || !!(await chrome.storage.local.get(WEB))[WEB];
 
-export function forget(token?: string): Promise<void> {
-    if (!nativeAuth()) return cache().remove("calendarAuth");
+export const getToken = async (interactive: boolean) =>
+    await usesWeb() ? (await webSession(interactive)).token : chromeToken(interactive);
+
+export async function forget(token?: string): Promise<void> {
+    if (await usesWeb() || !token) await cache().remove("calendarAuth");
+    if (!nativeAuth()) return;
     return new Promise<void>(resolve => {
         if (token) chrome.identity.removeCachedAuthToken({ token }, () => resolve());
         else chrome.identity.clearAllCachedAuthTokens(() => resolve());

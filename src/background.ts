@@ -1,7 +1,7 @@
 import { NUSS_PORT, serveNuss } from "./features/shared/nuss";
 import { OWNER, setStorageDirect } from "./features/storage";
 import { fetchPage, SYLLABUS_ORIGIN } from "./features/syllabus/syllabus";
-import { canSync, forget } from "./features/calendar/auth";
+import { canSync, forget, nativeAuth, usesWeb, WEB, webSession } from "./features/calendar/auth";
 import { getAccount, LoginRequired } from "./features/calendar/google";
 import type { Collected, SyncResult } from "../types/calendar-sync";
 import { inOrder, syncCalendar } from "./features/calendar/sync";
@@ -108,16 +108,18 @@ async function sameUser(user?: string): Promise<void> {
     if (user && (await chrome.storage.local.get(OWNER))[OWNER] !== user) throw new Error("別の人がTACTにログインしました。ページを再読み込みしてください");
 }
 
-async function login(user?: string) {
+/** web: Chrome のログイン画面が出ない時に、Web 認証で開く */
+async function login(user?: string, web = false) {
     await sameUser(user);
     // Google の画面は開いたまま放置されうる。順番待ちに入れると、ほかの処理まで止まる。
-    const account = await getAccount(true);
+    web ||= await usesWeb();
+    const account = web ? (await webSession(true)).account : await getAccount(true);
     return inOrder(async () => {
         await sameUser(user).catch(async error => {
             await forget(); // 次の人の同期先にしない
             throw error;
         });
-        await setStorageDirect({ userAuthenticatedExplicitly: true, [ACCOUNT]: account.id });
+        await setStorageDirect({ userAuthenticatedExplicitly: true, [ACCOUNT]: account.id, [WEB]: web });
         await setupCalendarSyncAlarm();
         return account;
     });
@@ -126,7 +128,7 @@ async function login(user?: string) {
 async function logout(user?: string): Promise<void> {
     await sameUser(user);
     await forget();
-    await chrome.storage.local.remove(["userAuthenticatedExplicitly", "lastSyncTime", ACCOUNT, TRIED]);
+    await chrome.storage.local.remove(["userAuthenticatedExplicitly", "lastSyncTime", ACCOUNT, TRIED, WEB]);
     await setupCalendarSyncAlarm();
 }
 
@@ -149,10 +151,10 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
                     sendResponse({ success: true, html: await fetchPage(request.path) });
                     break;
                 case "calendarLogin":
-                    sendResponse({ success: true, account: await login(request.user) });
+                    sendResponse({ success: true, account: await login(request.user, !!request.web) });
                     break;
                 case "calendarAccount":
-                    sendResponse({ success: true, unavailable: canSync() ? undefined : "setup", account: await inOrder(async () => (await syncSettings()).loggedIn ? getAccount() : undefined) });
+                    sendResponse({ success: true, unavailable: canSync() ? undefined : "setup", native: nativeAuth(), account: await inOrder(async () => (await syncSettings()).loggedIn ? getAccount() : undefined) });
                     break;
                 case "calendarLogout":
                     await inOrder(() => logout(request.user));

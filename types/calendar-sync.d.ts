@@ -9,4 +9,4 @@ export interface Collected { items: CalendarItem[]; courses: Record<CalendarItem
 
 export interface SyncResult { added: number; changed: number; removed: number; failed: number; missed: number; reason?: string }
 
-export interface ChromeResponse { success: boolean; account?: GoogleAccount; unavailable?: "setup" | "file"; result?: SyncResult; error?: string; login?: boolean }
+export interface ChromeResponse { success: boolean; account?: GoogleAccount; unavailable?: "setup" | "file"; native?: boolean; result?: SyncResult; error?: string; login?: boolean }
