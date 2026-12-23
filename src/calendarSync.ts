@@ -4,7 +4,7 @@ import { collectDeadlines, Kinds, loadKinds, oneAtATime, saveKinds } from './fea
 import { describeResult } from './features/calendar/describe';
 import { toIcs } from './features/export/ics';
 import { icon } from './features/shared/icons';
-import { currentUser, isAway, setStorageDirect } from './features/storage';
+import { awayError, currentUser, isAway, setStorageDirect } from './features/storage';
 import { make, shortDate } from './features/tact/reader';
 import { createLogger } from './utils/logger';
 
@@ -18,7 +18,7 @@ class RequestError extends Error {
   }
 }
 async function request(action: string, data: object = {}): Promise<ChromeResponse> {
-  if (isAway()) throw new RequestError('別の人がTACTにログインしました。ページを再読み込みしてください');
+  if (isAway()) throw new RequestError(awayError().message);
   const response = await (chrome.runtime.sendMessage({ action, user: currentUser(), ...data }) as unknown as Promise<ChromeResponse | undefined>);
   if (!response?.success) throw new RequestError(response?.error ?? '拡張機能から返事がありません。ページを再読み込みしてください', response?.login);
   return response;
@@ -159,8 +159,13 @@ export function showSyncModal(): void {
     update();
   };
   const loadAccount = async () => {
+    accounts.replaceChildren(make('p', 'cs-sync-note', '確認しています…'));
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const { account, unavailable, native: chromeLogin } = await request('calendarAccount');
+      const { account, unavailable, native: chromeLogin } = await Promise.race([
+        request('calendarAccount'),
+        new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('返事がありません')), 20000); }),
+      ]);
       native = !!chromeLogin;
       if (unavailable) {
         const title = 'カレンダーに保存';
@@ -180,6 +185,8 @@ export function showSyncModal(): void {
       const retry = button('もう一度試す');
       retry.addEventListener('click', () => void loadAccount());
       accounts.replaceChildren(make('p', 'is-error', `アカウントを確認できませんでした。${error instanceof Error ? error.message : ''}`), retry);
+    } finally {
+      clearTimeout(timer);
     }
   };
 
@@ -236,6 +243,5 @@ export function showSyncModal(): void {
     if (!INTERVALS.some(hours => hours * 60 === minutes)) interval.add(new Option(`${minutes}分ごと`, String(minutes)));
     interval.value = String(minutes);
     showLast(stored.lastSyncTime);
-    await loadAccount();
-  })();
+  })().catch(error => logger.error('同期の設定を読めませんでした', error)).then(loadAccount);
 }

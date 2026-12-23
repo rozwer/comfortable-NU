@@ -1,5 +1,5 @@
 /** @jest-environment jsdom */
-import { readUserId, useAccount } from "../features/account";
+import { readUserId, useAccount, watchUpdate } from "../features/account";
 import { fromStorage, isAway, toStorage } from "../features/storage";
 
 let store: Record<string, any>, listeners: any[];
@@ -76,4 +76,22 @@ test("切り替えの途中で閉じても、しまった内容を失わない",
     expect(store["tact.example"]).toBeUndefined();
     await useAccount("a");
     expect([store["tact.example"].Memos, store.cnuMoving]).toEqual([["A"], undefined]);
+});
+
+test("拡張が更新されたら、前の版のボタンを止めて再読み込みを案内する", () => {
+    document.body.innerHTML = '<button class="cs-header-btn"></button><a class="link-container cs-tab-due"></a><button class="cs-tact-modal-close"></button>';
+    const pressed: string[] = [];
+    document.body.addEventListener("click", event => pressed.push((event.target as Element).className));
+    const press = () => document.querySelectorAll<HTMLElement>("body > :not(.cs-away)").forEach(element => element.click());
+    (chrome.runtime as any).id = "cnu";
+    watchUpdate();
+    press();
+    expect(pressed).toHaveLength(3);
+    expect(isAway()).toBe(false);
+
+    delete (chrome.runtime as any).id;
+    pressed.length = 0;
+    press();
+    expect(pressed).toEqual(["link-container cs-tab-due", "cs-tact-modal-close"]); // TACT のリンクと閉じるボタンは使える
+    expect([isAway(), document.querySelector(".cs-away")?.textContent]).toEqual([true, "拡張が新しくなりました。再読み込みすると使えます。再読み込み"]);
 });

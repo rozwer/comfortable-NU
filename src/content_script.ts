@@ -3,7 +3,7 @@ import { createLogger } from "./utils/logger";
 import { icon } from "./features/shared/icons";
 import { createMiniSakai, addMiniSakaiBtn } from "./minisakai";
 import { getScripts, isLoggedIn, miniSakaiReady } from "./utils";
-import { readUserId, useAccount } from "./features/account";
+import { readUserId, useAccount, watchUpdate } from "./features/account";
 import { isTactPortal, initializeTactFeatures } from "./features/tact/index";
 import { collectDeadlines, loadKinds, oneAtATime } from "./features/calendar/collect";
 import { describeResult } from "./features/calendar/describe";
@@ -29,6 +29,7 @@ if (window.location.hostname === "nuss.nagoya-u.ac.jp") {
  * Creates miniSakai.
  */
 async function main() {
+    watchUpdate();
     const user = isTactPortal() ? readUserId(getScripts()) : undefined;
     try {
         if (user) await useAccount(user);

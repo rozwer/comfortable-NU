@@ -1,3 +1,4 @@
+import { isOutdated } from "../features/storage";
 import React, { useContext } from "react";
 import { useTranslation } from "./helper";
 import { createLogger } from "../utils/logger";
@@ -291,6 +292,8 @@ export class MiniSakaiRoot extends React.Component<MiniSakaiRootProps, MiniSakai
     }
 
     render(): React.ReactNode {
+
+        if (isOutdated()) return null; // 拡張が更新され、画像や文言を読めない
         const entryTabShown = this.state.shownTab === "assignment";
         const settingsTabShown = this.state.shownTab === "settings";
 

@@ -1,3 +1,4 @@
+import { isOutdated } from "../storage";
 import { MODE } from "../../constant";
 
 import messages from "../../../_locales/en/messages.json";
@@ -15,6 +16,7 @@ export function i18nMessage(messageName: string, substitutions?: string | string
             return substitutions[i - 1];
         });
     } else {
+        if (isOutdated()) return ""; // 読み込みの途中で拡張が更新された。再読み込みを案内する
         return chrome.i18n.getMessage(messageName, substitutions);
     }
 }

@@ -28,11 +28,16 @@ export function setUser(id: string): void {
 }
 export const currentUser = (): string | undefined => user;
 export const setAway = (value: boolean): void => { away = value; };
-/** 別の人がログインして、このタブの表示が古くなった */
-export const isAway = (): boolean => away;
+let running = false;
+export const setRunning = (): void => { running = !!chrome.runtime?.id; };
+/** 拡張が更新され、このタブに前の版が残っている。保存内容にも background にも届かない */
+export const isOutdated = (): boolean => running && !chrome.runtime?.id;
+/** 別の人がログインしたか拡張が更新されて、このタブの表示が古くなった */
+export const isAway = (): boolean => away || isOutdated();
+export const awayError = () => new Error(isOutdated() ? "拡張が新しくなりました。ページを再読み込みしてください" : "別の人がTACTにログインしました。ページを再読み込みしてください");
 const ownKeys = (hostname: string) => user ? [hostname, OWNER, MOVING] : hostname;
 const foreign = (items: any): Error | undefined => user && (items[OWNER] !== user || items[MOVING])
-    ? new Error("別の人がTACTにログインしました。ページを再読み込みしてください") : undefined;
+    ? awayError() : undefined;
 
 /**
  * Load data from Storage.

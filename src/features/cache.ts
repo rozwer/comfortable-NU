@@ -2,7 +2,7 @@
  * TACT から取った一覧の取り置き。chrome.storage.local の "cache:<種類>:<ID>" に入れる。
  * 消えても取り直せるものだけを置く。自分のフォルダなど、本人が作ったデータはここに入れない。
  */
-import { isAway, setStorageDirect } from "./storage";
+import { awayError, isAway, setStorageDirect } from "./storage";
 import { createLogger } from "../utils/logger";
 
 const logger = createLogger("cache");
@@ -26,7 +26,7 @@ const running = new Map<string, Promise<any>>();
  * @param onStale 取り直しを待つ間に出しておく、前回の内容
  */
 export async function cached<T>(key: string, maxAge: number, load: () => Promise<T>, onStale?: (data: T) => void): Promise<Cached<T>> {
-    if (isAway()) throw new Error("別の人がTACTにログインしました。ページを再読み込みしてください");
+    if (isAway()) throw awayError();
     const id = PREFIX + key;
     const entry: Entry<T> | undefined = await read<T>(id);
     const age = entry ? Date.now() - entry.at : Infinity;

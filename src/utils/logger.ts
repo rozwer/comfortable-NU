@@ -13,6 +13,9 @@ const enum LogLevel {
 const IS_PRODUCTION = typeof process !== 'undefined' && process.env.NODE_ENV === 'production';
 const MIN_LEVEL: LogLevel = IS_PRODUCTION ? LogLevel.INFO : LogLevel.DEBUG;
 
+/** 拡張の更新で処理が途切れただけのもの。再読み込みを案内する（account.ts の watchUpdate）ので、記録しない */
+const isCutOff = (args: any[]) => args.some(arg => /Extension context invalidated|拡張が新しくなりました/.test(String(arg?.message ?? arg)));
+
 function createLogger(prefix: string) {
     return {
         debug(...args: any[]) {
@@ -26,12 +29,12 @@ function createLogger(prefix: string) {
             }
         },
         warn(...args: any[]) {
-            if (MIN_LEVEL <= LogLevel.WARN) {
+            if (MIN_LEVEL <= LogLevel.WARN && !isCutOff(args)) {
                 console.warn(`[${prefix}]`, ...args);
             }
         },
         error(...args: any[]) {
-            console.error(`[${prefix}]`, ...args);
+            if (!isCutOff(args)) console.error(`[${prefix}]`, ...args);
         }
     };
 }

@@ -289,7 +289,7 @@ function miniSakaiReady(): void {
  * @returns {string} - i18n formatted string
  */
 export function getRemainTimeString(dueInSeconds: number): string {
-    if (dueInSeconds === MaxTimestamp) return chrome.i18n.getMessage("due_not_set");
+    if (dueInSeconds === MaxTimestamp) return i18nMessage("due_not_set");
     const seconds = Math.max(0, dueInSeconds - Date.now() / 1000);
     const day = Math.floor(seconds / (3600 * 24));
     const hours = Math.floor((seconds - day * 3600 * 24) / 3600);

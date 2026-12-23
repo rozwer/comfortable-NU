@@ -3,6 +3,9 @@ import { mergeEntities } from "../merge";
 import { fromStorage, toStorage, updateStorage } from "../storage";
 import { eachLimited } from "../cache";
 import { EntityProtocol } from "./type";
+import { createLogger } from "../../utils/logger";
+
+const logger = createLogger("refresh");
 
 // 取得に失敗した講義だけ前回の内容を保持する。正常な空配列は最新の結果として扱う。
 export async function refreshEntities<T extends EntityProtocol>(
@@ -22,7 +25,7 @@ export async function refreshEntities<T extends EntityProtocol>(
             return await load(course);
         } catch (error) {
             failed.add(course.id);
-            console.warn(`Could not refresh ${storageKey} for ${course.id}`, error);
+            logger.warn(`Could not refresh ${storageKey} for ${course.id}`, error);
             return undefined;
         }
     });

@@ -2,7 +2,7 @@
  * 保存した内容を、TACT にログインしている人ごとに分ける。
  * 同じ Chrome で別の人がログインしたら、前の人の分をしまい、その人の分（無ければ空）に入れ替える。
  */
-import { isAway, MOVING, OWNER, setAway, setUser, withLock } from "./storage";
+import { isAway, isOutdated, MOVING, OWNER, setAway, setRunning, setUser, withLock } from "./storage";
 
 const kept = (id: string) => `cnuKept:${id}`;
 /** 人によらないもの */
@@ -34,19 +34,38 @@ export async function useAccount(userId: string): Promise<void> {
         if (other && isAway()) return;
         setAway(other);
         document.querySelector(".cs-away")?.remove();
-        if (other) tellAway();
+        if (other) tellAway("別の人がTACTにログインしました。この画面の内容は保存されません。");
     });
 }
 
-/** 前の人の画面が残っているタブに、読み直しを促す。 */
-function tellAway(): void {
+/** 拡張が更新されたら、前の版のボタンを動かさずに読み直しを促す。 */
+export function watchUpdate(): void {
+    setRunning();
+    const tell = () => {
+        if (!isOutdated()) return false;
+        if (!document.querySelector(".cs-away")) tellAway("拡張が新しくなりました。再読み込みすると使えます。");
+        return true;
+    };
+    const timer = setInterval(() => { if (tell()) clearInterval(timer); }, 2000);
+    const stop = (event: Event) => {
+        const control = (event.target as Element).closest?.("button, a, input, select, summary, [role=button], .cs-minisakai-btn-div");
+        // 講義のタブには TACT のリンクに色を付けているだけなので、そのまま使える。閉じるボタンも残す。
+        if (!control?.closest("[class*='cs-'], #miniSakai") || control.closest(".cs-away, [class*='cs-tab-'], [class*='close']") || !tell()) return;
+        event.stopImmediatePropagation();
+        event.preventDefault();
+    };
+    for (const type of ["click", "change"]) window.addEventListener(type, stop, true);
+}
+
+/** 表示が古くなったタブに、読み直しを促す。 */
+function tellAway(text: string): void {
     const box = document.createElement("div"), reload = document.createElement("button");
     box.className = "cs-sync-toast cs-away";
     box.setAttribute("role", "alert");
     reload.type = "button";
     reload.textContent = "再読み込み";
     reload.addEventListener("click", () => location.reload());
-    box.append("別の人がTACTにログインしました。この画面の内容は保存されません。", reload);
+    box.append(text, reload);
     document.body.append(box);
 }
 
