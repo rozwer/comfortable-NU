@@ -10,7 +10,7 @@
   "undo": {"message": "Undo"},
   "snooze_entry": {"message": "Hide until a date"},
   "dismiss_entry": {"message": "Hide"},
-  "EXTENSION_DESCRIPTION": {"message": "Unofficial extension for Nagoya University's TACT: assignment deadlines, timetable, course files and Google Calendar sync."},
+  "EXTENSION_DESCRIPTION": {"message": "This unofficial extension for Nagoya University TACT shows assignment deadlines, a timetable, and files, with Google Calendar sync."},
   "refresh_failed": {"message": "Some items could not be refreshed. Saved data is shown when available."},
   "load_failed": {"message": "Unable to load data. Reload TACT to try again."},
   "loading_entries": {"message": "Loading…"},
