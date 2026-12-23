@@ -1,7 +1,6 @@
 /* TACT と同じ組み立て（紺の帯、講義のタブ、左のメニュー）の上に LP を載せる。色は拡張の --cnu-* を使う。 */
 @font-face { font-family: FontAwesome; src: url(demo/ext/fonts/fontawesome-webfont.woff2) format("woff2"); font-display: block; }
 :root {
-    --name: "Alegreya Sans", "LINE Seed JP", sans-serif;
     --bar: #002c76;
     --page: #fff;
     --pill: #e5e5e5;
@@ -28,7 +27,8 @@ a { color: var(--cnu-link); }
 
 /* ---- TACT の枠 ---- */
 .top { position: sticky; top: 0; z-index: 60; display: flex; align-items: center; justify-content: space-between; height: var(--top); padding: 0 18px; background: var(--bar); }
-.brand { display: flex; white-space: nowrap; align-items: center; gap: 10px; color: #fff; font: 400 23px/1 var(--name); text-decoration: none; letter-spacing: 0; }
+.brand { display: flex; white-space: nowrap; align-items: center; gap: 10px; color: #fff; font-size: 20px; text-decoration: none; }
+.wordmark { display: block; flex: none; height: 1em; aspect-ratio: 1901 / 257; background: currentColor; -webkit-mask: url(images/wordmark.svg) center / 100% 100% no-repeat; mask: url(images/wordmark.svg) center / 100% 100% no-repeat; }
 .brand img { border-radius: 4px; background: #fff; }
 #mastLogin { display: flex; align-items: center; min-height: 36px; transition: opacity .35s, transform .35s var(--ease); }
 #mastLogin button { height: 36px; line-height: 0; }
@@ -76,8 +76,8 @@ p, h1, h2, h3, li { word-break: auto-phrase; line-break: strict; }
 
 main > .first { max-width: 1560px; padding-top: 34px; }
 .first-text { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px 32px; margin-bottom: 38px; }
-.first h1 { display: flex; align-items: center; gap: .26em; font: 400 clamp(42px, 6vw, 110px)/1.05 var(--name); letter-spacing: -.025em; white-space: nowrap; }
-.first h1 img { width: auto; height: 1.12em; }
+.first h1 { display: flex; align-items: center; gap: .34em; font-size: clamp(32px, 4.7vw, 88px); line-height: 1; }
+.first h1 img { width: auto; height: 1.4em; }
 .top .brand { transition: opacity .3s; }
 .at-title .top .brand { opacity: 0; pointer-events: none; }
 .first-text > div { flex: 0 1 auto; }
