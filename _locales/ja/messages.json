@@ -10,7 +10,7 @@
   "undo": {"message": "元に戻す"},
   "snooze_entry": {"message": "期限を決めて非表示にする"},
   "dismiss_entry": {"message": "非表示にする"},
-  "EXTENSION_DESCRIPTION": {"message":"Comfortable NUは名古屋大学のSakai LMS上の課題やクイズを管理するためのブラウザ拡張機能です。"},
+  "EXTENSION_DESCRIPTION": {"message":"名古屋大学のTACTに、課題の締切一覧、時間割、資料の整理、Googleカレンダー同期を加える非公式の拡張機能です。"},
   "refresh_failed": {"message": "一部の情報を更新できませんでした。前回のデータがあれば表示しています。"},
   "load_failed": {"message": "データを読み込めませんでした。TACTを再読み込みしてください。"},
   "loading_entries": {"message": "読み込み中…"},
