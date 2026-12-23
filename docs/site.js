@@ -234,6 +234,9 @@
         });
     });
 
+    // 拡張を切った時に見える、素の TACT のカレンダー
+    $("#bareDays").append(...Array.from({ length: new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate() }, (_, day) => make("li", {}, String(day + 1))));
+
     // ---- 夜 ----
     const dark = $("#dark");
     function setDark(on) {
@@ -271,6 +274,9 @@
         for (const name of ["pointerdown", "focusin"]) box.addEventListener(name, event => { if (event.isTrusted) box.classList.add("is-held"); });
         box.addEventListener("pointerleave", () => box.classList.remove("is-held"));
     }
+
+    // 大きな名前が見えている間は、上の帯の名前を出さない
+    new IntersectionObserver(([{ isIntersecting }]) => root.classList.toggle("at-title", isIntersecting), { rootMargin: "-60px 0px 0px" }).observe($("h1"));
 
     // ---- 左のメニューの現在地 ----
     const links = [...document.querySelectorAll("#toolMenu a[href^='#']")], parts = links.map(link => $(link.hash));

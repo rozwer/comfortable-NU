@@ -1,5 +1,5 @@
 /* ポップアップ。中身はミニサカイと同じスタイルを使う。 */
 body { min-width: 320px; max-width: 400px; margin: 0; }
 #subSakai { position: relative; }
-body:has(> [data-cs-theme="light"]) { background: #cacaca; }
+body:has(> [data-cs-theme="light"]) { background: #fff; }
 body:has(> [data-cs-theme="dark"]) { background: #1f2225; }

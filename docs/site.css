@@ -1,6 +1,7 @@
 /* TACT と同じ組み立て（紺の帯、講義のタブ、左のメニュー）の上に LP を載せる。色は拡張の --cnu-* を使う。 */
 @font-face { font-family: FontAwesome; src: url(demo/ext/fonts/fontawesome-webfont.woff2) format("woff2"); font-display: block; }
 :root {
+    --name: "Instrument Sans", "LINE Seed JP", sans-serif;
     --bar: #002c76;
     --page: #fff;
     --pill: #e5e5e5;
@@ -27,7 +28,7 @@ a { color: var(--cnu-link); }
 
 /* ---- TACT の枠 ---- */
 .top { position: sticky; top: 0; z-index: 60; display: flex; align-items: center; justify-content: space-between; height: var(--top); padding: 0 18px; background: var(--bar); }
-.brand { display: flex; white-space: nowrap; align-items: center; gap: 10px; color: #fff; font-weight: 800; font-size: 17px; text-decoration: none; letter-spacing: .01em; }
+.brand { display: flex; white-space: nowrap; align-items: center; gap: 10px; color: #fff; font: 600 19px/1 var(--name); text-decoration: none; letter-spacing: -.025em; }
 .brand img { border-radius: 4px; background: #fff; }
 #mastLogin { display: flex; align-items: center; min-height: 36px; transition: opacity .35s, transform .35s var(--ease); }
 #mastLogin button { height: 36px; line-height: 0; }
@@ -73,27 +74,47 @@ p, h1, h2, h3, li { word-break: auto-phrase; line-break: strict; }
 .side.flip .head { order: 2; }
 .side .head { position: sticky; top: calc(var(--top) + var(--tabs) + 28px); }
 
-main > .first { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 56px; padding-top: 44px; min-height: calc(100vh - var(--top) - var(--tabs)); }
-.first-text { display: flex; flex-direction: column; padding-bottom: 40px; }
-h1 span { display: block; white-space: nowrap; }
-h1 { margin: 12px 0 26px; font-size: clamp(31px, 4.1vw, 56px); font-weight: 800; line-height: 1.34; letter-spacing: -.02em; }
-.first-text > p { max-width: 31em; margin-bottom: 14px; }
+main > .first { max-width: 1560px; padding-top: 34px; }
+.first-text { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px 32px; margin-bottom: 38px; }
+.first h1 { display: flex; align-items: center; gap: .26em; font: 600 clamp(36px, 5.3vw, 98px)/1.15 var(--name); letter-spacing: -.045em; white-space: nowrap; }
+.first h1 img { width: auto; height: 1.12em; }
+.top .brand { transition: opacity .3s; }
+.at-title .top .brand { opacity: 0; pointer-events: none; }
+.first-text > div { flex: 0 1 auto; }
+.first-text p:first-child { max-width: 21em; }
 .get { display: flex; align-items: center; gap: 16px; margin-top: 16px; }
 .get span { color: var(--soft); font-size: 14px; }
 .get .store { display: inline-block; padding: 13px 24px; border-radius: 4px; background: var(--cnu-primary); color: #fff; font-weight: 700; line-height: 1.5; text-decoration: none; transition: background-color .3s; }
 .get .store:hover { background: var(--cnu-hover); }
-#power { align-self: flex-start; margin-top: auto; }
+.get #power { margin-left: 8px; }
 [role=switch] { flex: none; display: inline-flex; align-items: center; gap: 12px; padding: 6px 4px; border: 0; background: none; color: var(--text); font: 700 16px/1 var(--prose); cursor: pointer; }
 [role=switch] i { position: relative; width: 58px; height: 32px; border-radius: 16px; background: #8b9198; transition: background-color .35s; }
 [role=switch] i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .35); transition: transform .35s var(--ease); }
 [role=switch][aria-checked=true] i { background: var(--cnu-primary); }
 [role=switch][aria-checked=true] i::after { transform: translateX(26px); }
 
-.first-panel { position: relative; }
+/* 拡張を入れた TACT。切ると、下に敷いた素の TACT だけが残る */
+.desk { position: relative; height: clamp(500px, calc(100vh - var(--top) - var(--tabs) - 224px), 780px); }
+.desk > a { position: absolute; display: block; overflow: hidden; border-radius: 4px; background: var(--cnu-surface); box-shadow: 0 0 0 1px var(--line), 0 26px 50px -22px rgba(0, 20, 60, .5); transition: transform .7s var(--ease), opacity .4s, visibility 0s; }
+.desk > a img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top left; }
+.desk > a:hover { transform: translateY(-8px); }
+.sheet-binder { left: 0; top: 0; width: 47%; height: 88%; }
+.sheet-timetable { left: 15%; top: 17%; width: 57%; aspect-ratio: 1680 / 842; transition-delay: .09s; }
+.desk > .sheet-phone { left: 4.5%; bottom: 0; width: clamp(130px, 13.5%, 200px); border: 7px solid #15171a; border-radius: 26px; transition-delay: .18s; }
+html.sakaiUserTheme-dark .sheet-binder img { content: url(demo/shots/binder-dark.webp); }
+html.sakaiUserTheme-dark .sheet-timetable img { content: url(demo/shots/timetable-dark.webp); }
+.bare { position: absolute; inset: 0; display: grid; grid-template-columns: 1.5fr 1fr; gap: 24px; align-items: start; color: var(--soft); font: 14px/1.7 var(--cnu-font); }
+.js:not(.cnu-off) .bare, html:not(.js) .bare { opacity: 0; }
+.bare { transition: opacity .4s; }
+.bare > div { border: 1px solid var(--line); }
+.bare b { display: block; padding: 10px 16px; border-bottom: 1px solid var(--line); color: var(--text); }
+.bare p { padding: 22px 16px 90px; }
+.bare ol { display: grid; grid-template-columns: repeat(7, 1fr); }
+.bare ol li { height: 52px; padding: 4px 8px; border: solid var(--line); border-width: 0 1px 1px 0; font-size: 12px; }
 html:not(.js) :is(#panel, #power, #sizes, #month, #night button, .pick, .guide) { display: none; }
 #panel:empty { visibility: hidden; }
-#panel { position: sticky; top: calc(var(--top) + var(--tabs) + 24px); height: min(640px, calc(100vh - var(--top) - var(--tabs) - 48px)); min-height: 480px; background: #cacaca; transition: opacity .4s, transform .4s var(--ease); }
-html.sakaiUserTheme-dark #panel { background: #1f2225; outline: 1px solid var(--line); }
+#panel, .sheet-panel { position: absolute; right: 0; top: 0; width: clamp(310px, 27%, 390px); height: 100%; }
+#panel { overflow: hidden; border-radius: 4px; background: var(--cnu-surface); box-shadow: 0 0 0 1px var(--line), 0 30px 60px -20px rgba(0, 20, 60, .6); transition: opacity .4s, transform .4s var(--ease); }
 #panel #miniSakai { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; visibility: visible; box-shadow: none; }
 #panel #miniSakai .closebtn { display: none; }
 
@@ -137,7 +158,7 @@ html.sakaiUserTheme-dark #panel { background: #1f2225; outline: 1px solid var(--
 :where(.cs-tact-modal, .cs-sync-modal) :where(input[type=checkbox]) { width: 16px; height: 16px; accent-color: var(--cnu-primary); }
 
 /* 選択欄の矢印は TACT にある画像なので、ここでは描く */
-html.sakaiUserTheme-dark:not(#_) :is(.cs-tact-overlay, .cs-sync-modal) select:not([multiple]) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%23dcdee0' stroke-width='1.6'/%3E%3C/svg%3E"); }
+html.sakaiUserTheme-dark:not(#_) :is(.cs-tact-overlay, .cs-sync-modal) select:not([multiple]) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%23dcdee0' stroke-width='1.6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 7px center; background-size: 12px; appearance: none; padding-right: 26px; }
 
 /* ---- 夜 ---- */
 #night { display: flex; align-items: center; justify-content: space-between; gap: 40px; }
@@ -230,7 +251,7 @@ footer p:first-child { display: flex; flex-wrap: wrap; gap: 4px 24px; margin-bot
 
 /* ---- 規約とお問い合わせ ---- */
 .doc { max-width: 47em; padding-top: 44px; }
-.doc h1 { font-size: clamp(27px, 3vw, 40px); margin: 0 0 6px; }
+.doc h1 { font-size: clamp(27px, 3vw, 40px); font-weight: 800; line-height: 1.34; margin: 0 0 6px; }
 .doc .date { color: var(--soft); font-size: 14px; }
 .doc section { padding-top: 48px; }
 .doc h2 { font-size: 23px; margin-bottom: 12px; }
@@ -249,6 +270,7 @@ footer p:first-child { display: flex; flex-wrap: wrap; gap: 4px 24px; margin-bot
 .cnu-off #mastLogin { opacity: 0; pointer-events: none; }
 .cnu-off #mastLogin { transform: translateX(14px); }
 .cnu-off #panel { opacity: 0; transform: translateX(24px); pointer-events: none; visibility: hidden; transition: opacity .4s, transform .4s var(--ease), visibility 0s .4s; }
+.cnu-off .desk > a { opacity: 0; visibility: hidden; transform: translateY(70px); transition: opacity .35s, transform .5s var(--ease), visibility 0s .5s; }
 /* 講義のタブから一覧へ飛ぶカード。ミニサカイの部品の見た目を借りる */
 .fly:not(#_) { position: absolute; top: 0; left: 0; z-index: 55; width: 100%; height: 0; padding: 0; background: none; pointer-events: none; }
 .fly-path { position: absolute; will-change: transform; }
@@ -263,7 +285,6 @@ footer p:first-child { display: flex; flex-wrap: wrap; gap: 4px 24px; margin-bot
 .plain { --tabs: 0px; }
 
 @media (max-width: 1080px) {
-    main > .first { grid-template-columns: minmax(0, 1fr) 310px; gap: 32px; }
     .body { grid-template-columns: 172px minmax(0, 1fr); }
 }
 @media (max-width: 860px) {
@@ -280,10 +301,14 @@ footer p:first-child { display: flex; flex-wrap: wrap; gap: 4px 24px; margin-bot
     #toolMenu .here { border-radius: 20px; }
     #toolMenu li a { gap: 7px; margin: 0; padding: 0 12px; border-radius: 20px; }
     main > section { padding-top: 88px; }
-    main > .first { display: block; min-height: 0; padding-top: 24px; }
-    .first-text { padding-bottom: 28px; }
-    #power { margin-top: 14px; }
-    #panel { position: relative; top: 0; height: 560px; }
+    main > .first { padding-top: 26px; }
+    .first-text { margin-bottom: 30px; }
+    .get { flex-wrap: wrap; }
+    .desk { height: 620px; }
+    #panel { left: 0; right: auto; width: 82%; height: 540px; }
+    .desk > :is(.sheet-binder, .sheet-timetable) { display: none; }
+    .desk > .sheet-phone { left: auto; right: 0; width: 41%; z-index: 2; }
+    .bare { grid-template-columns: minmax(0, 1fr); }
     .side, .side.flip { grid-template-columns: minmax(0, 1fr); gap: 0; }
     .side.flip .head { order: 0; }
     .side .head { position: static; }

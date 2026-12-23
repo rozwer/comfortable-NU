@@ -8,7 +8,7 @@
 <link rel="icon" href="Image/128.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=LINE+Seed+JP:wght@400;700;800&family=Open+Sans:wght@400;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=LINE+Seed+JP:wght@400;700;800&family=Open+Sans:wght@400;700&family=Instrument+Sans:wght@600&display=swap">
 <link rel="stylesheet" href="demo/ext/css/comfortable-sakai.css">
 <link rel="stylesheet" href="demo/ext/css/comfortable-nu.css">
 <link rel="stylesheet" href="demo/ext/css/tact-extension.css">
@@ -57,14 +57,22 @@ document.documentElement.classList.add("js", "cnu-off");
   <main id="main">
     <section class="first">
       <div class="first-text">
-        <h1><span>名大TACTが</span><span>少し使いやすくなる</span></h1>
-        <p>名古屋大学のTACTに<wbr>課題一覧や時間割を足す<wbr>ブラウザ拡張です。</p>
-        <p class="get"><a class="store" id="getIt" href="https://chromewebstore.google.com/detail/comfortable-nu/adajbdapblogpigfidemhaddanpodbij">Chrome に追加</a><span>無料</span></p>
-        <button type="button" id="power" role="switch" aria-checked="true"><i></i>拡張</button>
+        <h1><img src="images/logo.webp" alt="" width="296" height="360">Comfortable NU</h1>
+        <div>
+          <p>名古屋大学のTACTに<wbr>課題一覧や時間割を足す<wbr>ブラウザ拡張です。</p>
+          <p class="get"><a class="store" id="getIt" href="https://chromewebstore.google.com/detail/comfortable-nu/adajbdapblogpigfidemhaddanpodbij">Chrome に追加</a><span>無料</span><button type="button" id="power" role="switch" aria-checked="true"><i></i>拡張</button></p>
+        </div>
       </div>
-      <div class="first-panel">
+      <div class="desk">
+        <div class="bare" aria-hidden="true">
+          <div><b>お知らせ</b><p>現在、表示するお知らせはありません。</p></div>
+          <div><b>カレンダー</b><ol id="bareDays"></ol></div>
+        </div>
+        <a class="sheet-binder" href="#binder"><img src="demo/shots/binder.webp" alt="バインダーの画面"></a>
+        <a class="sheet-timetable" href="#timetable"><img src="demo/shots/timetable.webp" alt="時間割の画面"></a>
+        <a class="sheet-phone" href="#image"><img src="demo/shots/wallpaper.webp" alt="時間割を壁紙にしたスマホ"></a>
         <div id="panel" class="slot"></div>
-        <noscript><img src="demo/shots/panel.webp" alt="課題一覧の画面。締切の近い順に課題が並んでいる" width="340"></noscript>
+        <noscript><img class="sheet-panel" src="demo/shots/panel.webp" alt="課題一覧の画面。締切の近い順に課題が並んでいる" width="340"></noscript>
       </div>
     </section>
 

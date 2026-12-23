@@ -111,33 +111,27 @@
 }
 #miniSakai.cs-show { width: 300px; }
 #miniSakai:not(.cs-show) { visibility: hidden; box-shadow: none; }
-/* 明るい方の配色は Comfortable Sakai のもの。青だけ TACT に合わせる。暗い方は comfortable-nu.css の共通の色を使う。 */
+/* 配色は、TACT に重ねて開くほかの画面とそろえる。ポップアップには TACT の変数がないので、ここで値を決める。 */
 :is(#miniSakai, #subSakai):not([data-cs-theme=dark]) {
     --cnu-primary: #002c76;
     --cnu-hover: #00225b;
     --cnu-link: #002c76;
-    --cnu-surface: #cacaca;
-    --cnu-ink: #464646;
-    --cnu-muted: #464646;
+    --cnu-surface: #fff;
+    --cnu-ink: #333435;
+    --cnu-muted: #454749;
     --cnu-error: #b01011;
-    --cnu-border: #9e9e9e;
-    --cnu-subtle: #dadada;
-    --cs-card: #cacaca;
-    --cs-edge-light: #efefef;
-    --cs-edge-dark: #929292;
-    --cs-off: #666;
+    --cnu-border: #d3d4d6;
+    --cnu-subtle: #f3f3f4;
+    --cs-off: #8b9198;
 }
 :is(#miniSakai, #subSakai)[data-cs-theme=dark] {
     color-scheme: dark;
-    --cs-card: #2b2f34;
-    --cs-edge-light: #50575f;
-    --cs-edge-dark: #0e1012;
     --cs-off: #5b636c;
 }
 :is(#miniSakai, #subSakai) {
     box-sizing: border-box;
-    padding-top: 56px;
-    background: var(--cnu-surface);
+    padding-top: 58px;
+    background: linear-gradient(var(--cnu-primary) 48px, transparent 0) no-repeat var(--cnu-surface);
     color: var(--cnu-ink);
     font: 13px/1.5 var(--cnu-font);
     accent-color: var(--cnu-primary);
@@ -146,10 +140,10 @@
 :is(#miniSakai, #subSakai) p { margin: 0; }
 :is(#miniSakai, #subSakai) :is(button, input, select) { margin: 0; box-shadow: none; font-family: inherit; font-weight: normal; }
 :is(#miniSakai, #subSakai) :focus-visible { outline: 2px solid var(--cnu-link); outline-offset: 1px; }
-.cs-minisakai-logo { position: absolute; top: 8px; left: 8px; height: 40px; }
-.cs-version { position: absolute; top: 18px; left: 56px; font-weight: bold; }
-#miniSakai .closebtn { position: absolute; top: 8px; right: 6px; padding: 8px; border: 0; background: none; line-height: 0; cursor: pointer; }
-#miniSakai .closebtn img { width: 22px; }
+.cs-minisakai-logo { position: absolute; top: 8px; left: 10px; height: 32px; padding: 2px; border-radius: var(--cnu-radius); background: #fff; }
+.cs-version { position: absolute; top: 14px; left: 52px; color: var(--cnu-on-primary); font-weight: bold; }
+#miniSakai .closebtn { position: absolute; top: 5px; right: 6px; padding: 8px; border: 0; background: none; line-height: 0; cursor: pointer; }
+#miniSakai .closebtn img { width: 22px; filter: invert(1); }
 
 /* --- タブ --- */
 .cs-tab-bar { display: flex; margin: 0 8px; border-bottom: 2px solid var(--cnu-primary); }
@@ -203,13 +197,12 @@
 .cs-refresh-error { padding-bottom: 8px; color: var(--cnu-error); }
 
 /* --- 課題 --- */
-/* 3.1.0 の取得日時の箱と同じ立体の枠を、課題では手前に出す。帯の色は締切の近さで、設定で変えられる。 */
+/* 帯の色は締切の近さで、設定で変えられる。 */
 .cs-entry-course {
     --tone: var(--miniOther, #777);
     margin-top: 12px;
-    border: 3px solid;
-    border-color: var(--cs-edge-light) var(--cs-edge-dark) var(--cs-edge-dark) var(--cs-edge-light);
-    background: var(--cs-card);
+    border: 1px solid var(--cnu-border);
+    background: var(--cnu-surface);
 }
 .cs-assignment-danger { --tone: var(--miniDanger, #e85555); }
 .cs-assignment-warning { --tone: var(--miniWarning, #d7aa57); }
@@ -241,9 +234,9 @@ a.cs-course-name:hover { text-decoration: underline; }
 .cs-badge { display: inline-block; margin-right: 6px; padding: 0 5px; border: 1px solid var(--cnu-border); border-radius: var(--cnu-radius); font-size: 11px; line-height: 1.5; white-space: nowrap; }
 .cs-badge-late { color: var(--cnu-error); }
 .cs-entry-left { flex: none; display: flex; flex-direction: column; gap: 8px; margin-right: 10px; }
-#miniSakai .cs-entry button.cs-entry-round { display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: var(--cnu-primary); box-shadow: 0 1px 2px rgba(0, 0, 0, .45); color: var(--cnu-on-primary); cursor: pointer; }
+#miniSakai .cs-entry button.cs-entry-round { display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: var(--cnu-primary); color: var(--cnu-on-primary); cursor: pointer; }
 #miniSakai .cs-entry button.cs-entry-round:hover { background: var(--cnu-hover); }
-#miniSakai .cs-entry button.cs-entry-round:active { box-shadow: none; transform: translateY(1px); }
+#miniSakai .cs-entry button.cs-entry-round:active { transform: translateY(1px); }
 .cs-entry-round svg { width: 16px; height: 16px; stroke-width: 2.4; }
 #miniSakai .cs-entry button.cs-entry-side { position: absolute; top: 5px; right: 3px; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--cnu-radius); background: none; color: var(--cnu-ink); line-height: 0; cursor: pointer; }
 #miniSakai .cs-entry button.cs-entry-side:hover { background: var(--cnu-subtle); }
