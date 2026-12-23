@@ -110,14 +110,17 @@ async function sameUser(user?: string): Promise<void> {
 
 async function login(user?: string) {
     await sameUser(user);
+    // Google の画面は開いたまま放置されうる。順番待ちに入れると、ほかの処理まで止まる。
     const account = await getAccount(true);
-    await sameUser(user).catch(async error => {
-        await forget(); // 次の人の同期先にしない
-        throw error;
+    return inOrder(async () => {
+        await sameUser(user).catch(async error => {
+            await forget(); // 次の人の同期先にしない
+            throw error;
+        });
+        await setStorageDirect({ userAuthenticatedExplicitly: true, [ACCOUNT]: account.id });
+        await setupCalendarSyncAlarm();
+        return account;
     });
-    await setStorageDirect({ userAuthenticatedExplicitly: true, [ACCOUNT]: account.id });
-    await setupCalendarSyncAlarm();
-    return account;
 }
 
 async function logout(user?: string): Promise<void> {
@@ -146,7 +149,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
                     sendResponse({ success: true, html: await fetchPage(request.path) });
                     break;
                 case "calendarLogin":
-                    sendResponse({ success: true, account: await inOrder(() => login(request.user)) });
+                    sendResponse({ success: true, account: await login(request.user) });
                     break;
                 case "calendarAccount":
                     sendResponse({ success: true, unavailable: canSync() ? undefined : "setup", account: await inOrder(async () => (await syncSettings()).loggedIn ? getAccount() : undefined) });
