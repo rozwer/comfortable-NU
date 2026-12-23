@@ -39,15 +39,17 @@
 }
 
 .cs-datepicker-modal {
-  border-radius: 8px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+  border-radius: var(--cnu-radius);
+  box-shadow: var(--cnu-shadow);
+  color: var(--cnu-ink);
+  font-family: var(--cnu-font);
   max-width: 90vw;
   max-height: 90vh;
   overflow-y: auto;
   margin: 16px;
   overflow: hidden;
-  border: 1px solid #b0b0b0;
-  background-color: var(--bgColor, #cacaca);
+  border: 1px solid var(--cnu-border);
+  background-color: var(--cnu-surface);
 }
 
 .cs-datepicker-overlay--minisakai .cs-datepicker-modal {
@@ -79,8 +81,8 @@
 }
 
 .cs-datepicker-header {
-  background-color: #112B72;
-  color: white;
+  background-color: var(--cnu-primary);
+  color: var(--cnu-on-primary);
   padding: 10px 14px;
   display: flex;
   justify-content: space-between;
@@ -89,14 +91,18 @@
 
 .cs-datepicker-header h3 {
   margin: 0;
+  color: inherit;
   font-size: 14px;
   font-weight: bold;
 }
 
-.cs-datepicker-close-button {
+.cs-datepicker-close-button:not(#_) {
+  margin: 0;
+  padding: 4px;
+  line-height: 0;
   background: transparent;
   border: none;
-  color: white;
+  color: var(--cnu-on-primary);
   cursor: pointer;
   font-size: 16px;
 }
@@ -120,16 +126,16 @@
 .cs-datepicker-field label {
   font-size: 11px;
   margin-bottom: 3px;
-  color: var(--textColor, #555);
+  color: var(--cnu-muted);
 }
 
 .cs-datepicker-field select {
   padding: 6px;
-  border: 1px solid #b0b0b0;
-  border-radius: 4px;
+  border: 1px solid var(--cnu-border);
+  border-radius: var(--cnu-radius);
   min-width: 50px;
-  background: #fff;
-  color: #333;
+  background: var(--cnu-surface);
+  color: var(--cnu-ink);
 }
 
 .cs-datepicker-footer {
@@ -137,81 +143,32 @@
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  border-top: 1px solid #b0b0b0;
+  border-top: 1px solid var(--cnu-border);
 }
 
-.cs-datepicker-cancel-button,
-.cs-datepicker-save-button {
+.cs-datepicker-cancel-button:not(#_),
+.cs-datepicker-save-button:not(#_) {
   padding: 6px 14px;
-  border-radius: 4px;
+  border-radius: var(--cnu-radius);
   font-weight: bold;
   cursor: pointer;
   font-size: 13px;
 }
 
-.cs-datepicker-cancel-button {
+.cs-datepicker-cancel-button:not(#_) {
   background: transparent;
-  border: 1px solid #b0b0b0;
-  color: var(--textColor, #333);
+  border: 1px solid var(--cnu-border);
+  color: var(--cnu-ink);
 }
 
-.cs-datepicker-save-button {
-  background-color: #112B72;
-  border: 1px solid #112B72;
-  color: white;
+.cs-datepicker-save-button:not(#_) {
+  background-color: var(--cnu-primary);
+  border: 1px solid var(--cnu-primary);
+  color: var(--cnu-on-primary);
 }
 
-.cs-datepicker-save-button:hover {
-  background-color: #0D1F54;
-}
-
-/* 永久非表示オプション用のスタイル */
-.cs-datepicker-permanent-option {
-  margin-bottom: 12px;
-  padding: 10px;
-  border-radius: 6px;
-  border: 1px solid #b0b0b0;
-  border-left: 4px solid #112B72;
-  background: #fff;
-}
-
-.cs-datepicker-permanent-label {
-  display: flex;
-  align-items: center;
-  font-size: 13px;
-  font-weight: bold;
-  color: var(--textColor, #333);
-  cursor: pointer;
-  margin: 0;
-  padding-left: 4px;
-  gap: 8px;
-}
-
-.cs-datepicker-permanent-checkbox {
-  -webkit-appearance: checkbox;
-  appearance: checkbox;
-  width: 16px;
-  height: 16px;
-  min-width: 16px;
-  flex-shrink: 0;
-  margin: 0 12px 0 0;
-  cursor: pointer;
-}
-
-.cs-datepicker-permanent-info {
-  padding: 10px;
-  border-radius: 6px;
-  border: 1px solid #b0b0b0;
-  border-left: 4px solid #112B72;
-  text-align: center;
-  background: #fff;
-}
-
-.cs-datepicker-permanent-info p {
-  margin: 0;
-  font-size: 13px;
-  color: #112B72;
-  font-weight: 500;
+.cs-datepicker-save-button:not(#_):hover {
+  background-color: var(--cnu-hover);
 }
 
 /* モバイル対応 */
@@ -235,3 +192,5 @@
     min-width: auto;
   }
 }
+
+.cs-datepicker-save-button:not(#_):disabled { opacity: .5; cursor: default; }

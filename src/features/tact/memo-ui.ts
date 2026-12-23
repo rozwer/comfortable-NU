@@ -1,598 +1,299 @@
-/**
- * TACTメモ機能のUIコンポーネント
- * 講義ごとのメモ作成・編集・管理インターフェース
- */
-/**
- * TACT Portal Memo UI Components
- * TACTポータル用のメモ機能UIを提供します
- */
+/** 講義メモの画面。左の一覧から選び、右でそのまま書く。書いた内容は自動で保存する。 */
+import { fetchCourse } from "../api/fetch";
+import { icon } from "../shared/icons";
+import { createLogger } from "../../utils/logger";
+import { archiveMemo, deleteMemo, editMemo, linksIn, loadMemos, Memo, mergeMemos, newMemo, saveMemo, titleOf, toMarkdown, waiting, watchMemos } from "./memo";
+import { normalize } from "./notice-text";
+import { make, Reader, section, shortDate } from "./reader";
 
-import { MemoManager, LectureNote, LinkItem } from './memo';
-import { i18nMessage } from '../chrome';
+const logger = createLogger("memo");
+const FAILED = "保存できませんでした。内容を控えてから、開き直してください。";
+export const OPEN_MEMO = "cnu-open-memo";
+export const OPEN_NOTICE = "cnu-open-notice";
+/** ほかの画面からメモを開く。id が無ければ draft の内容で作る。 */
+export interface MemoRequest { id?: string; draft?: { courseId: string; courseName: string; text: string; notice?: Memo["notice"] } }
+export const openMemo = (detail: MemoRequest) => document.dispatchEvent(new CustomEvent(OPEN_MEMO, { detail }));
+export const openNotice = (key: string) => document.dispatchEvent(new CustomEvent(OPEN_NOTICE, { detail: key }));
 
-/**
- * メモUIマネージャークラス
- */
 export class MemoUI {
-    private memoManager: MemoManager;
+    readonly element: HTMLElement;
+    private reader: Reader<Memo>;
+    private memos: Memo[] = [];
+    private courseId = location.pathname.match(/\/site\/([^/]+)/)?.[1] ?? "";
+    private onlyCourse = false;
+    private inArchive = false;
+    private words: string[] = [];
+    private timer: ReturnType<typeof setTimeout> | undefined;
+    private unsaved = new Set<Memo>();
+    private saving = new Set<Memo>();
+    private status = make("span", "is-muted");
+    private done = make("div", "cs-reader-done");
+    private scopeButtons: HTMLButtonElement[];
+    private archiveButton: HTMLButtonElement;
+    private exportButton: HTMLButtonElement;
 
-    constructor() {
-        this.memoManager = new MemoManager();
-    }
-
-    /**
-     * メモタブのメインコンテンツを作成
-     */
-    createMemoTabContent(): HTMLElement {
-        const container = document.createElement('div');
-        container.className = 'cs-memo-container';
-
-        // ヘッダー
-        const header = this.createHeader();
-        container.appendChild(header);
-
-        // タブナビゲーション
-        const tabNav = this.createTabNavigation();
-        container.appendChild(tabNav);
-
-        // コンテンツエリア
-        const contentArea = document.createElement('div');
-        contentArea.className = 'cs-memo-content-area';
-        contentArea.id = 'memo-content-area';
-        container.appendChild(contentArea);
-
-        // 初期状態で現在の講義メモを表示
-        this.showCurrentLectureNotes(contentArea);
-
-        return container;
-    }
-
-    /**
-     * ヘッダー部分を作成
-     */
-    private createHeader(): HTMLElement {
-        const header = document.createElement('div');
-        header.className = 'cs-memo-header';
-
-        const actions = document.createElement('div');
-        actions.className = 'cs-memo-actions';
-
-        // 新規メモボタン
-        const newMemoBtn = document.createElement('button');
-        newMemoBtn.textContent = i18nMessage('memo_ui_new_memo');
-        newMemoBtn.className = 'cs-btn cs-btn-primary';
-        newMemoBtn.addEventListener('click', () => this.showNewMemoDialog());
-
-        // // エクスポートボタン
-        // const exportBtn = document.createElement('button');
-        // exportBtn.textContent = i18nMessage('memo_ui_export');
-        // exportBtn.className = 'cs-btn cs-btn-secondary';
-        // exportBtn.addEventListener('click', () => this.exportNotes());
-
-        // // インポートボタン
-        // const importBtn = document.createElement('button');
-        // importBtn.textContent = i18nMessage('memo_ui_import');
-        // importBtn.className = 'cs-btn cs-btn-secondary';
-        // importBtn.addEventListener('click', () => this.showImportDialog());
-
-        actions.appendChild(newMemoBtn);
-        // actions.appendChild(exportBtn);
-        // actions.appendChild(importBtn);
-
-        header.appendChild(actions);
-
-        return header;
-    }
-
-    /**
-     * タブナビゲーションを作成
-     */
-    private createTabNavigation(): HTMLElement {
-        const tabNav = document.createElement('div');
-        tabNav.className = 'cs-memo-tab-nav';
-
-        const tabs = [
-            { id: 'current', label: i18nMessage('memo_ui_tab_current'), icon: '📖' },
-            { id: 'all', label: i18nMessage('memo_ui_tab_all'), icon: '📚' },
-            { id: 'search', label: i18nMessage('memo_ui_tab_search'), icon: '🔍' }
-        ];
-
-        tabs.forEach((tab, index) => {
-            const tabButton = document.createElement('button');
-            tabButton.className = `cs-memo-tab ${index === 0 ? 'active' : ''}`;
-            tabButton.dataset.tabId = tab.id;
-            tabButton.innerHTML = `${tab.icon} ${tab.label}`;
-            
-            tabButton.addEventListener('click', () => {
-                // すべてのタブからactiveクラスを削除
-                document.querySelectorAll('.cs-memo-tab').forEach(t => t.classList.remove('active'));
-                tabButton.classList.add('active');
-                
-                // コンテンツエリアを更新
-                const contentArea = document.getElementById('memo-content-area');
-                if (contentArea) {
-                    this.showTabContent(tab.id, contentArea);
-                }
-            });
-            
-            tabNav.appendChild(tabButton);
+    constructor(request: MemoRequest = {}) {
+        if (!fetchCourse().some(({ id, name }) => id === this.courseId && name !== "Home")) this.courseId = "";
+        const scopes = make("span", "cs-reader-scopes");
+        scopes.setAttribute("role", "group");
+        this.scopeButtons = [false, true].map(only => this.button(only ? "この講義" : "すべての講義", () => {
+            this.onlyCourse = only;
+            this.render();
+        }));
+        scopes.append(...this.scopeButtons);
+        scopes.hidden = !this.courseId;
+        this.archiveButton = this.button("アーカイブ", () => {
+            this.inArchive = !this.inArchive;
+            this.done.hidden = true;
+            this.render();
         });
-
-        return tabNav;
-    }
-
-    /**
-     * タブコンテンツを表示
-     */
-    private showTabContent(tabId: string, contentArea: HTMLElement): void {
-        contentArea.innerHTML = '';
-
-        switch (tabId) {
-            case 'current':
-                this.showCurrentLectureNotes(contentArea);
-                break;
-            case 'all':
-                this.showAllNotes(contentArea);
-                break;
-            case 'search':
-                this.showSearchInterface(contentArea);
-                break;
-        }
-    }
-
-    /**
-     * 現在の講義のメモを表示
-     */
-    private showCurrentLectureNotes(contentArea: HTMLElement): void {
-        const notes = this.memoManager.getCurrentLectureNotes();
-        
-        if (notes.length === 0) {
-            contentArea.innerHTML = `
-                <div class="cs-memo-empty">
-                    <p>📝 この講義にはまだメモがありません</p>
-                    <button class="cs-btn cs-btn-primary" onclick="this.closest('.cs-memo-container').querySelector('.cs-memo-actions button').click()">
-                        最初のメモを作成
-                    </button>
-                </div>
-            `;
-            return;
-        }
-
-        const notesList = this.createNotesList(notes);
-        contentArea.appendChild(notesList);
-    }
-
-    /**
-     * すべてのメモを表示
-     */
-    private showAllNotes(contentArea: HTMLElement): void {
-        const lectureList = this.memoManager.getLectureList();
-        
-        if (lectureList.length === 0) {
-            contentArea.innerHTML = `
-                <div class="cs-memo-empty">
-                    <p>${i18nMessage('memo_ui_no_memos')}</p>
-                </div>
-            `;
-            return;
-        }
-
-        const lectureContainer = document.createElement('div');
-        lectureContainer.className = 'cs-lecture-list';
-
-        lectureList.forEach(lecture => {
-            const lectureSection = document.createElement('div');
-            lectureSection.className = 'cs-lecture-section';
-
-            const lectureHeader = document.createElement('div');
-            lectureHeader.className = 'cs-lecture-header';
-            lectureHeader.innerHTML = `
-                <h4>${lecture.lectureName}</h4>
-                <span class="cs-note-count">${chrome.i18n.getMessage('memo_ui_memo_count', [lecture.noteCount.toString()])}</span>
-            `;
-
-            const toggleBtn = document.createElement('button');
-            toggleBtn.className = 'cs-lecture-toggle';
-            toggleBtn.textContent = '▼';
-            toggleBtn.addEventListener('click', () => {
-                const notesContainer = lectureSection.querySelector('.cs-lecture-notes') as HTMLElement;
-                if (notesContainer.style.display === 'none') {
-                    notesContainer.style.display = 'block';
-                    toggleBtn.textContent = '▼';
-                } else {
-                    notesContainer.style.display = 'none';
-                    toggleBtn.textContent = '▶';
-                }
-            });
-
-            lectureHeader.appendChild(toggleBtn);
-            lectureSection.appendChild(lectureHeader);
-
-            const notesContainer = document.createElement('div');
-            notesContainer.className = 'cs-lecture-notes';
-            const notes = this.memoManager.getNotesByLectureId(lecture.lectureId);
-            const notesList = this.createNotesList(notes);
-            notesContainer.appendChild(notesList);
-
-            lectureSection.appendChild(notesContainer);
-            lectureContainer.appendChild(lectureSection);
+        this.exportButton = this.button("書き出す", () => this.export());
+        this.exportButton.title = "表示中のメモを Markdown のファイルに保存します";
+        const add = this.button("新しいメモ", () => this.create(newMemo(this.courseId, this.nameOf(this.courseId))));
+        add.classList.replace("cs-reader-action", "cs-reader-primary");
+        const search = make("label", "cs-reader-search");
+        search.innerHTML = `${icon("search")}<input type="search" placeholder="メモ・講義名を検索" aria-label="メモを検索">`;
+        search.addEventListener("input", event => {
+            this.words = normalize((event.target as HTMLInputElement).value).split(/\s+/).filter(Boolean);
+            this.render();
         });
-
-        contentArea.appendChild(lectureContainer);
+        this.reader = new Reader<Memo>({
+            empty: "メモはまだありません。「新しいメモ」から書けます。",
+            heading: false,
+            onReload: () => this.load(),
+            tools: [scopes, this.archiveButton],
+            filters: [add, search, this.exportButton],
+            summary: rows => `${this.inArchive ? "アーカイブ" : "メモ"} ${rows.length}件`,
+            row: memo => ({ id: memo.id, title: titleOf(memo), sub: [memo.courseName || "講義なし", memo.session ? `第${memo.session}回` : "", shortDate(memo.updatedAt)].filter(Boolean).join("　") }),
+            detail: memo => this.editor(memo),
+        });
+        this.done.hidden = true;
+        this.done.setAttribute("role", "status");
+        this.status.setAttribute("role", "status");
+        this.reader.element.querySelector(".cs-explorer-bar")!.after(this.done);
+        this.element = make("div", "folder-ui-container cs-memo");
+        this.element.append(this.reader.element);
+        window.addEventListener("pagehide", () => void this.flush());
+        const stop = watchMemos(stored => {
+            if (!this.element.isConnected && !this.unsaved.size) return stop();
+            const { memos, changed } = mergeMemos(this.memos, stored, memo => this.unsaved.has(memo) || this.saving.has(memo));
+            this.memos = memos;
+            if (changed) this.keepFocus(() => this.render());
+        });
+        void this.load().then(() => {
+            const { id, draft } = request;
+            if (draft) return this.create(newMemo(draft.courseId, draft.courseName, draft.text, draft.notice));
+            const memo = this.memos.find(memo => memo.id === id);
+            if (!memo) return;
+            this.inArchive = !!memo.archived;
+            this.render();
+            this.reader.choose(memo.id);
+        });
     }
 
-    /**
-     * 検索インターフェースを表示
-     */
-    private showSearchInterface(contentArea: HTMLElement): void {
-        const searchContainer = document.createElement('div');
-        searchContainer.className = 'cs-search-container';
+    private nameOf = (courseId: string) => fetchCourse().find(({ id }) => id === courseId)?.name ?? "";
 
-        // 検索フォーム
-        const searchForm = document.createElement('div');
-        searchForm.className = 'cs-search-form';
+    private button(label: string, run: () => void): HTMLButtonElement {
+        const button = make("button", "cs-reader-action", label) as HTMLButtonElement;
+        button.type = "button";
+        button.addEventListener("click", run);
+        return button;
+    }
 
-        const searchInput = document.createElement('input');
-        searchInput.type = 'text';
-        searchInput.placeholder = i18nMessage('memo_ui_search_placeholder');
-        searchInput.className = 'cs-search-input';
-
-        const searchBtn = document.createElement('button');
-        searchBtn.textContent = '🔍';
-        searchBtn.className = 'cs-btn cs-btn-primary';
-
-        const searchResults = document.createElement('div');
-        searchResults.className = 'cs-search-results';
-        searchResults.id = 'search-results';
-
-        const performSearch = () => {
-            const query = searchInput.value.trim();
-            if (query.length < 2) {
-                searchResults.innerHTML = `<p>${i18nMessage('memo_ui_search_min_chars')}</p>`;
+    private async load(): Promise<void> {
+        try {
+            if (!await this.flush()) {
+                this.render();
+                this.status.textContent = FAILED;
                 return;
             }
+            this.memos = await loadMemos();
+            this.render();
+        } catch (error) {
+            logger.error("メモの読み込みに失敗:", error);
+            this.reader.message("メモを読み込めませんでした。右上の再読み込みをお試しください。");
+        }
+    }
 
-            const results = this.memoManager.searchNotes(query);
-            if (results.length === 0) {
-                searchResults.innerHTML = `<p>${i18nMessage('memo_ui_search_no_results')}</p>`;
-                return;
-            }
+    private visible = () => this.memos.filter(memo => !!memo.archived === this.inArchive && (!this.onlyCourse || memo.courseId === this.courseId)
+        && this.words.every(word => normalize(`${memo.courseName}\n${memo.text}`).includes(word))).sort((a, b) => b.updatedAt - a.updatedAt);
 
-            searchResults.innerHTML = '';
-            const resultsList = this.createNotesList(results);
-            searchResults.appendChild(resultsList);
+    private render(): void {
+        const memos = this.visible();
+        if (memos.length || !(this.inArchive || this.words.length)) this.reader.show(memos);
+        else this.reader.message(this.words.length ? "条件に合うメモはありません" : "アーカイブしたメモはありません");
+        this.scopeButtons.forEach((button, index) => button.setAttribute("aria-pressed", String(!!index === this.onlyCourse)));
+        this.archiveButton.setAttribute("aria-pressed", String(this.inArchive));
+        this.exportButton.disabled = !memos.length;
+    }
+
+    /** 書いている途中で一覧が変わっても、カーソルの位置を保つ */
+    private keepFocus(run: () => void): void {
+        const area = document.activeElement;
+        const at = area instanceof HTMLTextAreaElement && this.element.contains(area) ? [area.selectionStart, area.selectionEnd] : undefined;
+        const id = at && (area as HTMLTextAreaElement).dataset.id;
+        run();
+        const next = at && this.element.querySelector<HTMLTextAreaElement>(".cs-memo-text");
+        // 書いていたメモが一覧から外れた時は、代わりに出たメモへカーソルを移さない。
+        if (!next || next.dataset.id !== id) return;
+        next.focus({ preventScroll: true });
+        next.setSelectionRange(at[0], at[1]);
+    }
+
+    private create(memo: Memo): void {
+        void this.flush();
+        this.memos = this.memos.filter(({ text }) => text.trim()); // 書かずに置いた新しいメモは片付ける
+        this.memos.push(memo);
+        this.inArchive = false;
+        this.words = [];
+        this.reader.element.querySelector<HTMLInputElement>(".cs-reader-search input")!.value = "";
+        if (memo.courseId !== this.courseId) this.onlyCourse = false;
+        this.done.hidden = true;
+        this.render();
+        this.reader.choose(memo.id);
+        if (memo.text) this.keep(memo);
+        const area = this.reader.element.querySelector<HTMLTextAreaElement>(".cs-memo-text")!;
+        area.focus();
+        area.setSelectionRange(area.value.length, area.value.length);
+    }
+
+    private editor(memo: Memo): (Node | undefined)[] {
+        const tools = make("p", "cs-reader-archive");
+        const archive = this.button(memo.archived ? "一覧に戻す" : "アーカイブ", () => void this.move(memo, !memo.archived));
+        archive.insertAdjacentHTML("afterbegin", icon("archive"));
+        const remove = this.button("削除", () => void this.remove(memo));
+        remove.insertAdjacentHTML("afterbegin", icon("trash"));
+        const { notice } = memo;
+        tools.append(...(notice ? [this.button("もとのお知らせを開く", () => void this.flush().then(() => openNotice(notice.key)))] : []), archive, remove, this.status);
+        this.status.textContent = "";
+
+        const course = make("select", "cs-memo-course") as HTMLSelectElement;
+        course.setAttribute("aria-label", "講義");
+        const options = new Map([["", "講義なし"], ...fetchCourse().filter(({ name }) => name !== "Home").map(({ id, name }): [string, string] => [id, name ?? id])] as [string, string][]);
+        if (!options.has(memo.courseId)) options.set(memo.courseId, memo.courseName || memo.courseId);
+        options.forEach((name, id) => course.append(new Option(name, id, false, id === memo.courseId)));
+        course.addEventListener("change", () => {
+            editMemo(memo, { courseId: course.value, courseName: course.value ? options.get(course.value)! : "" });
+            this.touch(memo);
+        });
+
+        const text = make("textarea", "cs-memo-text") as HTMLTextAreaElement;
+        text.setAttribute("aria-label", "メモの内容");
+        text.placeholder = "1行目が題になります";
+        text.value = memo.text;
+        text.dataset.id = memo.id;
+        const links = make("div");
+        const showLinks = () => {
+            const urls = linksIn(memo.text);
+            links.replaceChildren(...(urls.length ? [section("リンク", ...urls.map(url => {
+                const link = make("a", "cs-memo-link", url) as HTMLAnchorElement;
+                link.href = url;
+                link.target = "_blank";
+                link.rel = "noopener noreferrer";
+                return link;
+            }))] : []));
         };
+        showLinks();
+        text.addEventListener("input", () => {
+            editMemo(memo, { text: text.value });
+            this.touch(memo);
+            showLinks();
+        });
+        return [tools, course, text, links];
+    }
 
-        searchBtn.addEventListener('click', performSearch);
-        searchInput.addEventListener('keypress', (e) => {
-            if (e.key === 'Enter') {
-                performSearch();
+    /** すぐに保存する。できなければ、書いた分と同じく次の機会にもう一度保存する。 */
+    private keep(memo: Memo): void {
+        this.unsaved.add(memo);
+        void this.flush();
+    }
+
+    /** 打つ手が止まったら保存する */
+    private touch(memo: Memo): void {
+        memo.updatedAt = Date.now();
+        this.reader.refresh(memo);
+        this.unsaved.add(memo);
+        waiting.add(this.flush);
+        this.status.textContent = "";
+        if (this.timer) clearTimeout(this.timer);
+        this.timer = setTimeout(() => void this.flush(), 400);
+    }
+
+    /** すべて保存できたら true。できなかった分は残し、次の機会にもう一度保存する。 */
+    private flush = async (): Promise<boolean> => {
+        if (this.timer) clearTimeout(this.timer);
+        waiting.delete(this.flush);
+        const memos = Array.from(this.unsaved);
+        this.unsaved.clear();
+        const failed = (await Promise.all(memos.map(async memo => await this.save(memo) ? [] : [memo]))).flat();
+        failed.forEach(memo => this.unsaved.add(memo));
+        if (failed.length) waiting.add(this.flush);
+        return !failed.length;
+    };
+
+    private async save(memo: Memo): Promise<boolean> {
+        try {
+            this.saving.add(memo);
+            if (await saveMemo(memo)) {
+                if (!memo.text.trim()) this.memos = this.memos.filter(own => own !== memo); // 別のタブで消された
+                this.keepFocus(() => this.render());
             }
-        });
-
-        searchForm.appendChild(searchInput);
-        searchForm.appendChild(searchBtn);
-        searchContainer.appendChild(searchForm);
-        searchContainer.appendChild(searchResults);
-
-        contentArea.appendChild(searchContainer);
-    }
-
-    /**
-     * ノートリストを作成
-     */
-    private createNotesList(notes: LectureNote[]): HTMLElement {
-        const notesList = document.createElement('div');
-        notesList.className = 'cs-notes-list';
-
-        notes.forEach(note => {
-            const noteItem = this.createNoteItem(note);
-            notesList.appendChild(noteItem);
-        });
-
-        return notesList;
-    }
-
-    /**
-     * ノートアイテムを作成
-     */
-    private createNoteItem(note: LectureNote): HTMLElement {
-        const noteItem = document.createElement('div');
-        noteItem.className = 'cs-note-item';
-
-        // リンクがある場合はクリック可能にする
-        if (note.links.length > 0) {
-            noteItem.classList.add('cs-note-item--clickable');
-            noteItem.addEventListener('click', (e) => {
-                // 編集・削除ボタンがクリックされた場合は無視
-                if ((e.target as HTMLElement).closest('.cs-note-actions')) {
-                    return;
-                }
-                
-                // リンクが1つの場合は直接開く
-                if (note.links.length === 1) {
-                    window.open(note.links[0].url, '_blank');
-                } else {
-                    // 複数リンクの場合は選択ダイアログを表示
-                    this.showLinkSelectionDialog(note.links);
-                }
-            });
-        }
-
-        const noteHeader = document.createElement('div');
-        noteHeader.className = 'cs-note-header';
-
-        const noteTitle = document.createElement('div');
-        noteTitle.className = 'cs-note-title';
-        noteTitle.textContent = note.lectureName;
-
-        const noteDate = document.createElement('div');
-        noteDate.className = 'cs-note-date';
-        // モバイルでの表示不具合を修正: toLocaleDateString()の代わりに明示的なフォーマットを使用
-        const date = note.updatedAt;
-        noteDate.textContent = `${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()}`;
-
-        const noteActions = document.createElement('div');
-        noteActions.className = 'cs-note-actions';
-
-        const editBtn = document.createElement('button');
-        editBtn.textContent = '✏️';
-        editBtn.className = 'cs-note-action-btn';
-        editBtn.title = '編集';
-        editBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            this.editNote(note);
-        });
-
-        const deleteBtn = document.createElement('button');
-        deleteBtn.textContent = '🗑️';
-        deleteBtn.className = 'cs-note-action-btn cs-delete-btn';
-        deleteBtn.title = '削除';
-        deleteBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            this.deleteNote(note.id);
-        });
-
-        noteActions.appendChild(editBtn);
-        noteActions.appendChild(deleteBtn);
-
-        noteHeader.appendChild(noteTitle);
-        noteHeader.appendChild(noteDate);
-        noteHeader.appendChild(noteActions);
-
-        const noteContent = document.createElement('div');
-        noteContent.className = 'cs-note-content';
-        noteContent.textContent = note.note.substring(0, 200) + (note.note.length > 200 ? '...' : '');
-
-        if (note.links.length > 0) {
-            const noteLinks = document.createElement('div');
-            noteLinks.className = 'cs-note-links';
-            noteLinks.innerHTML = `🔗 ${note.links.length}個のリンク ${note.links.length === 1 ? '(クリックで開く)' : '(クリックで選択)'}`;
-        }
-
-        noteItem.appendChild(noteHeader);
-        noteItem.appendChild(noteContent);
-        
-        if (note.links.length > 0) {
-            const noteLinks = document.createElement('div');
-            noteLinks.className = 'cs-note-links';
-            noteLinks.innerHTML = `🔗 ${note.links.length}個のリンク ${note.links.length === 1 ? '(クリックで開く)' : '(クリックで選択)'}`;
-            noteItem.appendChild(noteLinks);
-        }
-
-        return noteItem;
-    }
-
-    /**
-     * 新規メモダイアログを表示
-     */
-    private showNewMemoDialog(): void {
-        this.showMemoDialog();
-    }
-
-    /**
-     * メモ編集
-     */
-    private editNote(note: LectureNote): void {
-        this.showMemoDialog(note);
-    }
-
-    /**
-     * メモダイアログを表示
-     */
-    private showMemoDialog(note?: LectureNote): void {
-        const dialog = document.createElement('div');
-        dialog.className = 'cs-memo-dialog-overlay';
-
-        const dialogContent = document.createElement('div');
-        dialogContent.className = 'cs-memo-dialog';
-
-        const title = document.createElement('h3');
-        title.textContent = note ? i18nMessage('memo_ui_memo_dialog_edit') : i18nMessage('memo_ui_memo_dialog_new');
-
-        const textarea = document.createElement('textarea');
-        textarea.className = 'cs-memo-textarea';
-        textarea.placeholder = i18nMessage('memo_ui_memo_dialog_placeholder');
-        textarea.value = note ? note.note : '';
-
-        const linksContainer = document.createElement('div');
-        linksContainer.className = 'cs-memo-links-container';
-        
-        const linksLabel = document.createElement('label');
-        linksLabel.textContent = i18nMessage('memo_ui_memo_dialog_links_label');
-        
-        const linksTextarea = document.createElement('textarea');
-        linksTextarea.className = 'cs-memo-links-textarea';
-        linksTextarea.placeholder = i18nMessage('memo_ui_memo_dialog_links_placeholder');
-        
-        // 既存のリンクを表示用の形式に変換
-        let linksText = '';
-        if (note && note.links.length > 0) {
-            linksText = note.links.map(link => 
-                link.title ? `${link.url} ${link.title}` : link.url
-            ).join('\n');
-        }
-        linksTextarea.value = linksText;
-
-        const actions = document.createElement('div');
-        actions.className = 'cs-memo-dialog-actions';
-
-        const saveBtn = document.createElement('button');
-        saveBtn.textContent = i18nMessage('memo_ui_memo_dialog_save');
-        saveBtn.className = 'cs-btn cs-btn-primary';
-
-        const cancelBtn = document.createElement('button');
-        cancelBtn.textContent = i18nMessage('memo_ui_memo_dialog_cancel');
-        cancelBtn.className = 'cs-btn cs-btn-secondary';
-
-        saveBtn.addEventListener('click', () => {
-            const noteContent = textarea.value.trim();
-            if (!noteContent) {
-                alert(i18nMessage('memo_ui_memo_dialog_empty_error'));
-                return;
-            }
-
-            // リンクテキストを解析してLinkItem[]に変換
-            const linkTexts = linksTextarea.value
-                .split('\n')
-                .map(line => line.trim())
-                .filter(line => line.length > 0);
-
-            const links: LinkItem[] = linkTexts.map((linkText, index) => {
-                const parts = linkText.split(' ');
-                const url = parts[0];
-                const title = parts.slice(1).join(' ') || `リンク ${index + 1}`;
-                
-                return {
-                    id: `link_${Date.now()}_${index}`,
-                    url,
-                    title,
-                    description: ''
-                };
-            });
-
-            try {
-                if (note) {
-                    this.memoManager.updateNote(note.id, noteContent, links);
-                } else {
-                    this.memoManager.saveNote(noteContent, links);
-                }
-                dialog.remove();
-                this.refreshCurrentView();
-            } catch (error) {
-                alert(i18nMessage('memo_ui_save_error') + error);
-            }
-        });
-
-        cancelBtn.addEventListener('click', () => {
-            dialog.remove();
-        });
-
-        actions.appendChild(saveBtn);
-        actions.appendChild(cancelBtn);
-
-        linksContainer.appendChild(linksLabel);
-        linksContainer.appendChild(linksTextarea);
-
-        dialogContent.appendChild(title);
-        dialogContent.appendChild(textarea);
-        dialogContent.appendChild(linksContainer);
-        dialogContent.appendChild(actions);
-
-        dialog.appendChild(dialogContent);
-        document.body.appendChild(dialog);
-
-        textarea.focus();
-    }
-
-    /**
-     * メモを削除
-     */
-    private deleteNote(noteId: string): void {
-        if (confirm(i18nMessage('memo_ui_delete_note_confirm'))) {
-            this.memoManager.deleteNote(noteId);
-            this.refreshCurrentView();
+            if (!this.unsaved.size) this.status.textContent = memo.text.trim() ? "保存しました" : "";
+            return true;
+        } catch (error) {
+            logger.error("メモを保存できませんでした", error);
+            this.status.textContent = FAILED;
+            return false;
+        } finally {
+            this.saving.delete(memo);
         }
     }
 
-    /**
-     * 現在のビューを更新
-     */
-    private refreshCurrentView(): void {
-        const activeTab = document.querySelector('.cs-memo-tab.active') as HTMLElement;
-        const contentArea = document.getElementById('memo-content-area');
-        
-        if (activeTab && contentArea) {
-            const tabId = activeTab.dataset.tabId;
-            if (tabId) {
-                this.showTabContent(tabId, contentArea);
-            }
+    private async move(memo: Memo, archived: boolean): Promise<void> {
+        if (!await this.flush()) return;
+        try {
+            await archiveMemo(memo.id, archived);
+        } catch (error) {
+            logger.error("メモを片付けられませんでした", error);
+            this.status.textContent = archived ? "アーカイブできませんでした" : "一覧に戻せませんでした";
+            return;
         }
+        memo.archived = archived;
+        this.render();
+        this.showDone(archived ? "アーカイブしました" : "一覧に戻しました", () => this.move(memo, !archived));
     }
 
-    /**
-     * リンク選択ダイアログを表示
-     */
-    private showLinkSelectionDialog(links: LinkItem[]): void {
-        // ダイアログを作成
-        const dialog = document.createElement('div');
-        dialog.className = 'cs-memo-dialog';
-
-        const dialogContent = document.createElement('div');
-        dialogContent.className = 'cs-memo-dialog-content';
-
-        const title = document.createElement('h3');
-        title.textContent = i18nMessage('memo_ui_link_selection_title');
-
-        const linkList = document.createElement('div');
-        linkList.className = 'cs-link-selection-list';
-
-        // リンクリストを作成
-        links.forEach(link => {
-            const linkItem = document.createElement('div');
-            linkItem.className = 'cs-link-selection-item';
-            linkItem.addEventListener('click', () => {
-                window.open(link.url, '_blank');
-                dialog.remove();
-            });
-
-            const linkTitle = document.createElement('div');
-            linkTitle.className = 'cs-link-selection-title';
-            linkTitle.textContent = link.title;
-
-            const linkUrl = document.createElement('div');
-            linkUrl.className = 'cs-link-selection-url';
-            linkUrl.textContent = link.url;
-
-            if (link.description) {
-                const linkDesc = document.createElement('div');
-                linkDesc.className = 'cs-link-selection-description';
-                linkDesc.textContent = link.description;
-                linkItem.appendChild(linkDesc);
-            }
-
-            linkItem.appendChild(linkTitle);
-            linkItem.appendChild(linkUrl);
-            linkList.appendChild(linkItem);
+    private async remove(memo: Memo): Promise<void> {
+        await this.flush();
+        try {
+            await deleteMemo(memo.id);
+        } catch (error) {
+            logger.error("メモを削除できませんでした", error);
+            this.status.textContent = "削除できませんでした";
+            return;
+        }
+        this.memos = this.memos.filter(({ id }) => id !== memo.id);
+        this.render();
+        this.showDone(`「${titleOf(memo)}」を削除しました`, async () => {
+            this.memos.push(memo);
+            this.render();
+            this.reader.choose(memo.id);
+            this.done.hidden = true;
+            this.keep(memo);
         });
+    }
 
-        const actions = document.createElement('div');
-        actions.className = 'cs-memo-dialog-actions';
+    private showDone(text: string, undo: () => Promise<void>): void {
+        this.done.replaceChildren(make("span", "", text), this.button("元に戻す", () => void undo()));
+        this.done.hidden = false;
+    }
 
-        const cancelBtn = document.createElement('button');
-        cancelBtn.textContent = i18nMessage('memo_ui_cancel');
-        cancelBtn.className = 'cs-btn cs-btn-secondary';
-        cancelBtn.addEventListener('click', () => {
-            dialog.remove();
-        });
-
-        actions.appendChild(cancelBtn);
-
-        dialogContent.appendChild(title);
-        dialogContent.appendChild(linkList);
-        dialogContent.appendChild(actions);
-
-        dialog.appendChild(dialogContent);
-        document.body.appendChild(dialog);
+    private export(): void {
+        const link = document.createElement("a");
+        const url = URL.createObjectURL(new Blob([toMarkdown(this.visible())], { type: "text/markdown" }));
+        link.href = url;
+        link.download = `${this.onlyCourse ? this.nameOf(this.courseId).replace(/[\\/:*?"<>|]/g, "_") : "講義メモ"}.md`;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
     }
 }

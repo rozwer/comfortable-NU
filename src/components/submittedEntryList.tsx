@@ -12,9 +12,9 @@
  */
 import React, { useMemo, useState, useEffect } from "react";
 import { Course } from "../features/course/types";
-import { EntryUnion, MemoAddInfo } from "./entryTab";
+import { EntryAction, EntryCourses, EntryWithCourse } from "./entryRow";
+import { MemoAddInfo } from "./entryTab";
 import { MaxTimestamp } from "../constant";
-import SubmittedEntryView from "./submittedEntry";
 import { useTranslation } from "./helper";
 import { getSakaiCourses } from "../features/course/getCourse";
 
@@ -30,7 +30,7 @@ import { getSakaiCourses } from "../features/course/getCourse";
 function SubmittedAddMemoBox(props: { 
     shown: boolean; 
     courses: Course[]; 
-    onMemoAdd: (memo: MemoAddInfo) => void;
+    onMemoAdd: (memo: MemoAddInfo) => Promise<boolean>;
     onClose?: () => void;
     initialContent?: string;
     initialCourseId?: string;
@@ -39,12 +39,12 @@ function SubmittedAddMemoBox(props: {
     const defaultDueDate = (): string => {
         const d = new Date();
         d.setDate(d.getDate() + 1);
-        return d.toISOString().substr(0, 16);
+        return formatDueDate(d.getTime() / 1000);
     };
 
     // 既存の締め切り時間があれば使用する
     const formatDueDate = (timestamp?: number): string => {
-        if (!timestamp) return defaultDueDate();
+        if (!timestamp || timestamp === MaxTimestamp) return defaultDueDate();
         const date = new Date(timestamp * 1000); // UnixタイムスタンプをJSの日付に変換
         
         // 日本時間（JST）でdatetime-local形式に変換
@@ -145,20 +145,16 @@ function SubmittedAddMemoBox(props: {
                         }
                         if (selectedCourse === undefined) return;
 
-                        props.onMemoAdd({
+                        void props.onMemoAdd({
                             course: selectedCourse,
                             content: todoContent,
                             due: Date.parse(todoDue) / 1000
+                        }).then(saved => {
+                            if (!saved) return;
+                            setTodoContent("");
+                            setTodoDue(formatDueDate());
+                            props.onClose?.();
                         });
-                        
-                        // メモ追加後にフォームをリセットする
-                        setTodoContent("");
-                        setTodoDue(formatDueDate());
-                        
-                        // ボックスを閉じる通知
-                        if (props.onClose) {
-                            props.onClose();
-                        }
                     }}
                     disabled={selectedCourseID === "" || todoDue === ""}
                 >
@@ -169,155 +165,33 @@ function SubmittedAddMemoBox(props: {
     );
 }
 
-export function SubmittedCourse(props: {
-    courseID: string;
-    coursePage: string;
-    courseName: string;
-    entries: EntryUnion[];
-    isSubset: boolean;
-    onToggleMemoBox?: (entry: EntryUnion) => void;
-}) {
-    const divClass = "cs-assignment-submitted";
-    const aClass = "cs-course-submitted cs-course-name";
-
-    const elements = useMemo(() => {
-        const elems: JSX.Element[] = [];
-        for (const entry of props.entries) {
-            elems.push(
-                <SubmittedEntryView
-                    key={entry.getID()}
-                    isSubset={props.isSubset}
-                    entry={entry}
-                    onToggleMemoBox={props.onToggleMemoBox}
-                />
-            );
-        }
-        return elems;
-    }, [props.entries, props.isSubset, props.onToggleMemoBox]);
-
-    return (
-        <div className={divClass}>
-            {/* CourseのリンクやCourse名を表示 */}
-            {props.isSubset ? (
-                <div className={aClass}>{props.courseName}</div>
-            ) : (
-                <div className={aClass} style={{ cursor: "default" }}>
-                    {props.courseName}
-                </div>
-            )}
-
-            {/* 課題一覧を表示 */}
-            {elements}
-        </div>
-    );
-}
-
 export function SubmittedEntryList(props: {
-    entriesWithCourse: {
-        entry: EntryUnion;
-        course: Course;
-    }[];
+    entriesWithCourse: EntryWithCourse[];
     isSubset: boolean;
-    hostname: string;
-    showMemoBox?: boolean;
-    onMemoAdd?: (memo: { course: Course; content: string; due: number }) => void;
-    onToggleMemoBox?: (show: boolean) => void;
-    selectedEntry?: EntryUnion;
-    selectedCourse?: Course;
+    showMemoBox: boolean;
+    onMemoAdd: (memo: MemoAddInfo) => Promise<boolean>;
+    onToggleMemoBox: (show: boolean) => void;
 }) {
-    const className = "cs-minisakai-list cs-minisakai-list-submitted";
-    
-    // クリックされた課題情報を状態として管理
-    const [selectedEntry, setSelectedEntry] = useState<EntryUnion | null>(null);
-    const [selectedCourse, setSelectedCourse] = useState<Course | null>(null);
-
-    // メモボックスが表示される際に初期値をリセット
-    useEffect(() => {
-        if (props.showMemoBox && selectedEntry && selectedCourse) {
-            // メモボックスの初期値が正しく設定されるように状態を保持
-        }
-    }, [props.showMemoBox, selectedEntry, selectedCourse]);
-
-    // エントリをコース別にグループ化
-    let courseIdMap = new Map<string, EntryUnion[]>();
-    const courseNameMap = new Map<string, string>();
-    
-    for (const ewc of props.entriesWithCourse) {
-        let entries: EntryUnion[];
-        const courseID = ewc.course.id;
-        
-        if (!courseIdMap.has(courseID)) {
-            entries = [];
-            courseIdMap.set(courseID, entries);
-        } else {
-            entries = courseIdMap.get(courseID)!;
-        }
-        
-        entries.push(ewc.entry);
-        courseNameMap.set(courseID, ewc.course.name ?? "unknown course");
-    }
-
-    // コースをソート（締め切り日が近い順）
-    const sortCourseIdMap = (a: [string, EntryUnion[]], b: [string, EntryUnion[]]): number => {
-        const aMin = a[1].reduce((prev, e) => Math.min(e.dueTime, prev), MaxTimestamp);
-        const bMin = b[1].reduce((prev, e) => Math.min(e.dueTime, prev), MaxTimestamp);
-        return aMin - bMin;
+    const [selected, setSelected] = useState<EntryWithCourse | null>(null);
+    const addMemo: EntryAction = {
+        icon: "plus",
+        label: useTranslation("todo_box_add"),
+        run: row => { setSelected(row); props.onToggleMemoBox(true); }
     };
-
-    // 課題をソート（締め切り日が近い順、同じなら名前順）
-    const sortEntries = (a: EntryUnion, b: EntryUnion): number => {
-        if (a.dueTime === b.dueTime) {
-            if (a.title > b.title) return 1;
-            else return -1;
-        }
-        return a.dueTime - b.dueTime;
-    };
-
-    courseIdMap = new Map([...courseIdMap.entries()].sort(sortCourseIdMap));
-
-    const courses: JSX.Element[] = [];
-    for (const [courseID, entries] of courseIdMap.entries()) {
-        const courseName = courseNameMap.get(courseID) ?? "<unknown>";
-        courses.push(
-            <SubmittedCourse
-                key={courseID}
-                courseID={courseID}
-                courseName={courseName}
-                coursePage={`https://${props.hostname}/portal/site/${courseID}`}
-                isSubset={props.isSubset}
-                entries={entries.sort(sortEntries)}
-                onToggleMemoBox={(entry) => {
-                    // 課題に対応するコースを見つける
-                    const course = props.entriesWithCourse.find(item => item.entry.id === entry.id)?.course || null;
-                    
-                    // 状態を即座に更新
-                    setSelectedEntry(entry);
-                    setSelectedCourse(course);
-                    
-                    // メモボックスを表示
-                    props.onToggleMemoBox && props.onToggleMemoBox(true);
-                }}
-            />
-        );
-    }
-
     return (
         <>
-            {!props.isSubset && props.showMemoBox ? (
+            {!props.isSubset && props.showMemoBox && (
                 <SubmittedAddMemoBox
-                    shown={!props.isSubset && Boolean(props.showMemoBox)}
+                    shown
                     courses={getSakaiCourses()}
-                    onMemoAdd={(memo) => props.onMemoAdd && props.onMemoAdd(memo)}
-                    onClose={() => props.onToggleMemoBox && props.onToggleMemoBox(false)}
-                    initialContent={(props.selectedEntry || selectedEntry) ? `[提出済課題] ${(props.selectedEntry || selectedEntry)?.title}` : ""}
-                    initialCourseId={(props.selectedCourse || selectedCourse)?.id}
-                    initialDueTime={(() => {
-                        const entry = props.selectedEntry || selectedEntry;
-                        return entry ? entry.dueTime : undefined;
-                    })()}
+                    onMemoAdd={props.onMemoAdd}
+                    onClose={() => props.onToggleMemoBox(false)}
+                    initialContent={selected ? `[提出済課題] ${selected.entry.title}` : ""}
+                    initialCourseId={selected?.course.id}
+                    initialDueTime={selected?.entry.dueTime}
                 />
-            ) : null}
-            <div className={className}>{courses}</div>
+            )}
+            <EntryCourses rows={props.entriesWithCourse} tone="submitted" isSubset={props.isSubset} actions={() => ({ left: [addMemo] })} />
         </>
     );
 }

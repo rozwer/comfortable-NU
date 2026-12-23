@@ -1,12 +1,8 @@
-import { Settings } from "./types";
-import { toStorage } from "../storage";
+import _ from "lodash";
+import { updateStorage } from "../storage";
 import { SettingsStorage } from "../../constant";
 
-/**
- * Save Settings to Storage.
- * @param hostname - A PRIMARY key for storage. Usually a hostname of Sakai LMS.
- * @param settings - Settings to be saved.
- */
-export const saveSettings = (hostname: string, settings: Settings): Promise<string> => {
-    return toStorage(hostname, SettingsStorage, settings);
+/** 変えた項目だけを書き、別のタブで変えた設定を残す。 */
+export const saveSetting = async (hostname: string, path: string, value: unknown): Promise<void> => {
+    await updateStorage<object>(hostname, SettingsStorage, {}, stored => _.set(_.cloneDeep(stored), path, value));
 };

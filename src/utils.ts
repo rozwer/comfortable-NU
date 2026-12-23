@@ -10,16 +10,15 @@
 import { FetchTime, Settings } from "./features/setting/types";
 import { Course } from "./features/course/types";
 import { Assignment } from "./features/entity/assignment/types";
-import { Quiz } from "./features/entity/quiz/types";
-import { Memo } from "./features/entity/memo/types";
 import { getAssignments } from "./features/entity/assignment/getAssignment";
 import { getQuizzes } from "./features/entity/quiz/getQuiz";
 import { getMemos } from "./features/entity/memo/getMemo";
 import { fromStorage } from "./features/storage";
-import { AssignmentFetchTimeStorage, CurrentTime, MaxTimestamp, QuizFetchTimeStorage } from "./constant";
-import { saveAssignments } from "./features/entity/assignment/saveAssignment";
+import { AssignmentFetchTimeStorage, AssignmentsStorage, MaxTimestamp, QuizFetchTimeStorage, QuizzesStorage } from "./constant";
+import { markAssignmentsRead } from "./features/entity/assignment/saveAssignment";
 import { EntryProtocol } from "./features/entity/type";
 import {i18nMessage} from "./features/chrome";
+import { dismissalText, dismissalTime } from "./features/merge/dismissal";
 
 /**
  * -----------------------------------------------------------------
@@ -37,37 +36,27 @@ export type DueCategory = "due24h" | "due5d" | "due14d" | "dueOver14d" | "duePas
  * @param courses - List of Course sites.
  * @param cacheOnly - A flag to force use cache.
  */
-export async function getEntities(settings: Settings, courses: Array<Course>, cacheOnly = false) {
+export async function getEntities(settings: Settings, courses: Array<Course>, cacheOnly = false, force = false) {
     const hostname = settings.appInfo.hostname;
-    const currentTime = settings.appInfo.currentTime;
+    const currentTime = Date.now() / 1000;
     const fetchTime = await getFetchTime(hostname);
-    const assignment: Array<Assignment> = await getAssignments(
-        hostname,
-        courses,
-        cacheOnly || shouldUseCache(fetchTime.assignment, currentTime, settings.cacheInterval.assignment)
-    );
-    const quiz: Array<Quiz> = await getQuizzes(
-        hostname,
-        courses,
-        cacheOnly || shouldUseCache(fetchTime.quiz, currentTime, settings.cacheInterval.quiz)
-    );
-    const memo: Array<Memo> = await getMemos(hostname);
-    return {
-        assignment: assignment,
-        quiz: quiz,
-        memo: memo
+    // 講義が増えた時は、期限内でも取りに行く。
+    const covered = async (key: string) => {
+        const ids = await fromStorage<Set<string>>(hostname, key, stored => new Set((stored ?? []).map(({ course }: any) => course.id)));
+        return courses.every(({ id }) => ids.has(id));
     };
+    const useAssignments = cacheOnly || !force && shouldUseCache(fetchTime.assignment, currentTime, settings.cacheInterval.assignment) && await covered(AssignmentsStorage);
+    const useQuizzes = cacheOnly || !force && shouldUseCache(fetchTime.quiz, currentTime, settings.cacheInterval.quiz) && await covered(QuizzesStorage);
+    const [assignment, quiz, memo] = await Promise.all([
+        getAssignments(hostname, courses, useAssignments, true, force ? 0 : settings.cacheInterval.assignment * 1000),
+        getQuizzes(hostname, courses, useQuizzes, true),
+        getMemos(hostname)
+    ]);
+    return { assignment, quiz, memo };
 }
 
-/**
- * Decoder for timestamp.
- * @param data - Target value
- * @returns {number | undefined}
- */
-const decodeTimestamp = (data: any): number | undefined => {
-    if (data === undefined) return undefined;
-    return data as number;
-};
+const decodeTimestamp = (data: unknown): number | null | undefined =>
+    typeof data === "number" || data === null ? data : undefined;
 
 /**
  * Decides whether to use cache or not according to last fetched time.
@@ -76,8 +65,8 @@ const decodeTimestamp = (data: any): number | undefined => {
  * @param cacheInterval - User-configured cache time-interval
  * @returns {boolean}
  */
-export const shouldUseCache = (fetchTime: number | undefined, currentTime: number, cacheInterval: number): boolean => {
-    if (fetchTime === undefined) return false;
+export const shouldUseCache = (fetchTime: number | null | undefined, currentTime: number, cacheInterval: number): boolean => {
+    if (fetchTime == null) return false;
     return currentTime - fetchTime <= cacheInterval;
 };
 
@@ -87,57 +76,22 @@ export const shouldUseCache = (fetchTime: number | undefined, currentTime: numbe
  * @returns {Promise<FetchTime>>}
  */
 export async function getFetchTime(hostname: string): Promise<FetchTime> {
-    const assignmentTime = await fromStorage<number | undefined>(hostname, AssignmentFetchTimeStorage, decodeTimestamp);
-    const quizTime = await fromStorage<number | undefined>(hostname, QuizFetchTimeStorage, decodeTimestamp);
+    const assignmentTime = await fromStorage(hostname, AssignmentFetchTimeStorage, decodeTimestamp);
+    const quizTime = await fromStorage(hostname, QuizFetchTimeStorage, decodeTimestamp);
     return {
         assignment: assignmentTime,
         quiz: quizTime
     };
 }
 
-/**
- * -----------------------------------------------------------------
- * Modified by: roz
- * Date       : 2025-05-28
- * Changes    : 課題の提出状態、公開日時、チェックタイムスタンプに基づいた分類ロジックを追加
- * Category   : ロジック拡張
- * -----------------------------------------------------------------
- */
-/**
- * Calculate category of due date according to days until due.
- * @param {number} dt1 Current timestamp
- * @param {number} dt2 Target timestamp
- * @param {object} entryInfo Optional entry information
- * @returns {DueCategory}
- */
-function getDaysUntil(dt1: number, dt2: number, entryInfo?: { openTimeString?: string; submitted?: boolean; checkTimestamp?: string }): DueCategory {
-    // 提出状態がtrueならsubmittedカテゴリを割り当て
-    if (entryInfo && entryInfo.submitted === true) {
-        return "submitted";
-    }
-    
-    // チェックタイムスタンプがあり、現在時刻より後なら非表示カテゴリを割り当て
-    if (entryInfo && entryInfo.checkTimestamp) {
-        try {
-            const parts = entryInfo.checkTimestamp.split('/');
-            if (parts.length === 4) {
-                const checkDate = new Date(
-                    parseInt(parts[0]), // 年
-                    parseInt(parts[1]) - 1, // 月（JavaScriptでは0始まり）
-                    parseInt(parts[2]), // 日
-                    parseInt(parts[3]) // 時間
-                );
-                
-                // チェック時刻が現在時刻よりも後であれば非表示
-                if (checkDate.getTime() / 1000 > dt1) {
-                    return "dismissed";
-                }
-            }
-        } catch (e) {
-            console.error("Invalid timestamp format:", e);
-        }
-    }
-    
+export { dismissalText, dismissalTime };
+
+type EntryStatus = { openTimeString?: string; submitted?: boolean; hasFinished?: boolean; checkTimestamp?: string | number };
+
+function getDaysUntil(dt1: number, dt2: number, entryInfo?: EntryStatus): DueCategory {
+    if (entryInfo?.submitted === true || entryInfo?.hasFinished === true) return "submitted";
+    if (dismissalTime(entryInfo?.checkTimestamp) > dt1 * 1000) return "dismissed";
+
     // 公開日より前ならnotPublishedカテゴリを割り当て
     if (entryInfo && entryInfo.openTimeString) {
         // iOS対応: 日付文字列を堅牢にパース
@@ -231,8 +185,8 @@ export function formatDateToString(date: Date): string {
  * @param {number | undefined} timestamp - Target timestamp
  * @returns {string}
  */
-function formatTimestamp(timestamp: number | undefined): string {
-    if (timestamp === undefined) return "---";
+function formatTimestamp(timestamp: number | null | undefined): string {
+    if (timestamp == null) return "---";
     const date = new Date(timestamp * 1000);
     return formatDateToString(date);
 }
@@ -247,33 +201,7 @@ export const getClosestTime = (settings: Settings, entries: Array<EntryProtocol>
     const appInfo = settings.appInfo;
     return entries
         .filter((e) => {
-            // Check if user chose to hide completed Entry
-            if (!option.showCompletedEntry) {
-                /**
-                 * -----------------------------------------------------------------
-                 * Modified by: roz
-                 * Date       : 2025-05-28
-                 * Changes    : チェックタイムスタンプを考慮した完了判定ロジックに変更
-                 * Category   : ロジック変更
-                 * -----------------------------------------------------------------
-                 */
-                // 完了したエントリーかどうかは、チェックタイムスタンプの日付が現在時刻よりも後であるかどうかで判断する
-                const checkTimestamp = (e as any).checkTimestamp;
-                if (checkTimestamp) {
-                    // yyyy/mm/dd/hh形式のタイムスタンプをパースして現在時刻と比較
-                    const parts = checkTimestamp.split('/');
-                    if (parts.length === 4) {
-                        const checkDate = new Date(
-                            parseInt(parts[0]), // 年
-                            parseInt(parts[1]) - 1, // 月（0-11）
-                            parseInt(parts[2]), // 日
-                            parseInt(parts[3]) // 時間
-                        );
-                        // チェック時刻が現在時刻よりも後であればtrueを返す（表示しない）
-                        if (checkDate.getTime() / 1000 > settings.appInfo.currentTime) return false;
-                    }
-                }
-            }
+            if (!option.showCompletedEntry && dismissalTime(e.checkTimestamp) > appInfo.currentTime * 1000) return false;
             return settings.appInfo.currentTime <= e.getTimestamp(appInfo.currentTime, option.showLateAcceptedEntry);
         })
         .reduce(
@@ -336,12 +264,10 @@ export const getCourseSiteID = (currentHref: string): string | undefined => {
 export const updateIsReadFlag = (currentHref: string, assignments: Array<Assignment>, hostname: string) => {
     const courseID = getCourseSiteID(currentHref);
     if (courseID === undefined) return;
-    for (const assignment of assignments) {
-        if (assignment.course.id === courseID && assignment.entries.length > 0) {
-            assignment.isRead = true;
-            saveAssignments(hostname, assignments);
-        }
-    }
+    const own = assignments.find(assignment => assignment.course.id === courseID);
+    if (!own || own.isRead || !own.entries.length) return;
+    own.isRead = true;
+    markAssignmentsRead(hostname, own).catch(error => console.warn("既読を保存できませんでした", error));
 };
 
 /**
@@ -349,6 +275,7 @@ export const updateIsReadFlag = (currentHref: string, assignments: Array<Assignm
  */
 function miniSakaiReady(): void {
     const loadingIcon = document.getElementsByClassName("cs-loading")[0];
+    if (!loadingIcon) return;
     const hamburgerIcon = document.createElement("img");
     hamburgerIcon.src = chrome.runtime.getURL("img/miniSakaiBtn.png");
     hamburgerIcon.className = "cs-minisakai-btn";
@@ -363,12 +290,12 @@ function miniSakaiReady(): void {
  */
 export function getRemainTimeString(dueInSeconds: number): string {
     if (dueInSeconds === MaxTimestamp) return chrome.i18n.getMessage("due_not_set");
-    const seconds = dueInSeconds - CurrentTime;
+    const seconds = Math.max(0, dueInSeconds - Date.now() / 1000);
     const day = Math.floor(seconds / (3600 * 24));
     const hours = Math.floor((seconds - day * 3600 * 24) / 3600);
     const minutes = Math.floor((seconds - (day * 3600 * 24 + hours * 3600)) / 60);
-    const args = [day.toString(), hours.toString(), minutes.toString()];
-    return i18nMessage("remain_time", args);
+    const [unit, ...args] = day ? ["remain_days", day, hours] : hours ? ["remain_hours", hours, minutes] : ["remain_minutes", minutes];
+    return i18nMessage(String(unit), args.map(String));
 }
 
 /**
@@ -379,13 +306,9 @@ export function getRemainTimeString(dueInSeconds: number): string {
 export function createDateString(seconds: number | null | undefined): string {
     if (seconds === MaxTimestamp || seconds === undefined || seconds === null) return "----/--/--";
     const date = new Date(seconds * 1000);
-    // モバイルでの表示不具合を修正: toLocaleDateString()の代わりに明示的なフォーマットを使用
-    const year = date.getFullYear();
-    const month = date.getMonth() + 1;
-    const day = date.getDate();
-    const hours = date.getHours();
-    const minutes = ("00" + date.getMinutes()).slice(-2);
-    return `${year}/${month}/${day} ${hours}:${minutes}`;
+    const year = date.getFullYear() === new Date().getFullYear() ? "" : `${date.getFullYear()}/`;
+    const minutes = String(date.getMinutes()).padStart(2, "0");
+    return `${year}${date.getMonth() + 1}/${date.getDate()}(${"日月火水木金土"[date.getDay()]}) ${date.getHours()}:${minutes}`;
 }
 
 export { getDaysUntil, formatTimestamp, isLoggedIn, miniSakaiReady };

@@ -1,7 +1,7 @@
 {
   "name": "Comfortable NU",
   "description": "__MSG_EXTENSION_DESCRIPTION__",
-  "version": "3.1.0",
+  "version": "3.1.2",
   "manifest_version": 3,
   "default_locale": "en",
   "icons": {
@@ -16,16 +16,25 @@
   "content_scripts": [
     {
       "js": [
+        "js/theme.js"
+      ],
+      "matches": [
+        "https://tact.ac.thers.ac.jp/*"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "js": [
         "content_script.js"
       ],
       "css": [
         "css/comfortable-sakai.css",
+        "css/comfortable-nu.css",
         "css/tact-extension.css",
+        "css/folder-styles.css",
         "css/date-picker.css",
         "css/calendar-sync.css",
-        "css/material-dialog.css",
-        "css/submitted-styles.css",
-        "css/submission-tracker.css"
+        "css/material-dialog.css"
       ],
       "matches": [
         "https://tact.ac.thers.ac.jp/*",
@@ -40,7 +49,6 @@
     "storage",
     "identity",
     "alarms",
-    "notifications",
     "tabs"
   ],
   "oauth2": {
@@ -52,31 +60,35 @@
     ]
   },
   "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'self'; connect-src 'self' https://www.googleapis.com https://accounts.google.com; frame-src 'none';"
+    "extension_pages": "script-src 'self'; object-src 'self'; connect-src 'self' https://www.googleapis.com https://accounts.google.com https://tact.ac.thers.ac.jp https://nuss.nagoya-u.ac.jp https://syllabus.adm.nagoya-u.ac.jp; frame-src 'none';"
   },
   "host_permissions": [
     "https://tact.ac.thers.ac.jp/*",
     "https://www.googleapis.com/*",
     "https://nuss.nagoya-u.ac.jp/*"
   ],
+  "optional_host_permissions": [
+    "https://syllabus.adm.nagoya-u.ac.jp/*"
+  ],
   "web_accessible_resources": [
     {
       "resources": [
         "css/comfortable-sakai.css",
+        "css/comfortable-nu.css",
         "css/tact-extension.css",
+        "css/folder-styles.css",
         "css/date-picker.css",
         "css/calendar-sync.css",
-        "css/memo-styles.css",
-        "css/folder-styles.css",
         "css/material-dialog.css",
-        "css/submitted-styles.css",
-        "css/submission-tracker.css",
         "img/logo.png",
         "img/noAssignment.png",
         "img/miniSakaiBtn.png",
         "img/closeBtn.svg",
         "img/scheduleBtn.svg",
         "img/favoriteBtn.svg",
+        "fonts/timetable-maru.woff2",
+        "fonts/timetable-mincho.woff2",
+        "fonts/timetable-klee.woff2",
         "img/trackerBtn.svg",
         "img/folderBtn.svg"
       ],

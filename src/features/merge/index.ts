@@ -1,4 +1,5 @@
 import { EntityProtocol, EntryProtocol } from "../entity/type";
+import { dismissalTime } from "./dismissal";
 
 /**
  * -----------------------------------------------------------------
@@ -8,6 +9,9 @@ import { EntityProtocol, EntryProtocol } from "../entity/type";
  * Category   : データ処理
  * -----------------------------------------------------------------
  */
+
+/** 非表示の期限がまだ来ていない */
+export const isDismissed = ({ checkTimestamp }: { checkTimestamp?: string | number }) => dismissalTime(checkTimestamp) > Date.now();
 
 const getEntitiesMap = <Entity extends EntityProtocol>(entities: Array<Entity>): Map<string, Entity> => {
     return entities.reduce((map, entity) => {
@@ -22,8 +26,10 @@ export const mergeEntities = <Entity extends EntityProtocol>(oldEntities: Array<
     newEntityMap.forEach((entity, id) => {
         const oldEntity = oldEntityMap.get(id);
         if (oldEntity !== undefined) {
-            entity.entries = mergeEntries(oldEntity.getEntriesMap(), entity.getEntriesMap());
-            entity.isRead = oldEntity.isRead;
+            // 既読の講義に新しいものが増えたら、未読に戻す。小テストには既読が無い（いつも true）。
+            const known = oldEntity.getEntriesMap();
+            entity.isRead = entity.isRead || (oldEntity.isRead && entity.entries.every(({ id }) => known.has(id)));
+            entity.entries = mergeEntries(known, entity.getEntriesMap());
         }
         entities.push(entity);
     });
@@ -43,6 +49,10 @@ export const mergeEntries = <Entry extends EntryProtocol>(oldEntryMap: Map<strin
             }
         }
         entries.push(entry);
+    });
+    // 締切が過ぎて一覧から外れたものも、非表示の印は残す。締切が延びた時に印ごと戻る。
+    oldEntryMap.forEach((entry, id) => {
+        if (!newEntryMap.has(id) && entry.getCloseDate() <= Date.now() / 1000 && isDismissed(entry)) entries.push(entry);
     });
     return entries;
 };

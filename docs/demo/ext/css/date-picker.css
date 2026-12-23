@@ -1,0 +1,196 @@
+/**
+ * 日付選択機能用スタイルシート
+ * 日付ピッカーモーダルとカレンダーUIのスタイル定義
+ */
+
+/* オーバーレイ共通 */
+.cs-datepicker-overlay {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 9999;
+  -webkit-transform: translateZ(0);
+  transform: translateZ(0);
+  -webkit-overflow-scrolling: touch;
+  overflow-y: auto;
+}
+
+/* 画面全体オーバーレイ（bodyにportalされる） */
+.cs-datepicker-overlay--fullscreen {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  background-color: rgba(0, 0, 0, 0.5);
+  z-index: 10000;
+}
+
+/* miniSakai内オーバーレイ */
+.cs-datepicker-overlay--minisakai {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background-color: rgba(0, 0, 0, 0.35);
+  border-radius: inherit;
+}
+
+.cs-datepicker-modal {
+  border-radius: var(--cnu-radius);
+  box-shadow: var(--cnu-shadow);
+  color: var(--cnu-ink);
+  font-family: var(--cnu-font);
+  max-width: 90vw;
+  max-height: 90vh;
+  overflow-y: auto;
+  margin: 16px;
+  overflow: hidden;
+  border: 1px solid var(--cnu-border);
+  background-color: var(--cnu-surface);
+}
+
+.cs-datepicker-overlay--minisakai .cs-datepicker-modal {
+  width: calc(100% - 32px);
+}
+
+.cs-datepicker-overlay--fullscreen .cs-datepicker-modal {
+  width: 480px;
+}
+
+.cs-datepicker-overlay--fullscreen .cs-datepicker-header {
+  padding: 14px 18px;
+}
+
+.cs-datepicker-overlay--fullscreen .cs-datepicker-header h3 {
+  font-size: 16px;
+}
+
+.cs-datepicker-overlay--fullscreen .cs-datepicker-content {
+  padding: 20px;
+}
+
+.cs-datepicker-overlay--fullscreen .cs-datepicker-field select {
+  padding: 8px;
+}
+
+.cs-datepicker-overlay--fullscreen .cs-datepicker-footer {
+  padding: 14px 18px;
+}
+
+.cs-datepicker-header {
+  background-color: var(--cnu-primary);
+  color: var(--cnu-on-primary);
+  padding: 10px 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.cs-datepicker-header h3 {
+  margin: 0;
+  color: inherit;
+  font-size: 14px;
+  font-weight: bold;
+}
+
+.cs-datepicker-close-button:not(#_) {
+  margin: 0;
+  padding: 4px;
+  line-height: 0;
+  background: transparent;
+  border: none;
+  color: var(--cnu-on-primary);
+  cursor: pointer;
+  font-size: 16px;
+}
+
+.cs-datepicker-content {
+  padding: 14px;
+}
+
+.cs-datepicker-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cs-datepicker-field {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.cs-datepicker-field label {
+  font-size: 11px;
+  margin-bottom: 3px;
+  color: var(--cnu-muted);
+}
+
+.cs-datepicker-field select {
+  padding: 6px;
+  border: 1px solid var(--cnu-border);
+  border-radius: var(--cnu-radius);
+  min-width: 50px;
+  background: var(--cnu-surface);
+  color: var(--cnu-ink);
+}
+
+.cs-datepicker-footer {
+  padding: 10px 14px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  border-top: 1px solid var(--cnu-border);
+}
+
+.cs-datepicker-cancel-button:not(#_),
+.cs-datepicker-save-button:not(#_) {
+  padding: 6px 14px;
+  border-radius: var(--cnu-radius);
+  font-weight: bold;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.cs-datepicker-cancel-button:not(#_) {
+  background: transparent;
+  border: 1px solid var(--cnu-border);
+  color: var(--cnu-ink);
+}
+
+.cs-datepicker-save-button:not(#_) {
+  background-color: var(--cnu-primary);
+  border: 1px solid var(--cnu-primary);
+  color: var(--cnu-on-primary);
+}
+
+.cs-datepicker-save-button:not(#_):hover {
+  background-color: var(--cnu-hover);
+}
+
+/* モバイル対応 */
+@media (max-width: 480px) {
+  .cs-datepicker-modal {
+    width: calc(100vw - 32px) !important;
+    margin: 16px;
+  }
+
+  .cs-datepicker-row {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .cs-datepicker-field {
+    width: 100%;
+  }
+
+  .cs-datepicker-field select {
+    width: 100%;
+    min-width: auto;
+  }
+}
+
+.cs-datepicker-save-button:not(#_):disabled { opacity: .5; cursor: default; }

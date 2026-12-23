@@ -1,33 +1,35 @@
+import _ from "lodash";
 import { Assignment, AssignmentEntry } from "./types";
-import { toStorage, fromStorage } from "../../storage";
+import { mergeEntries } from "../../merge";
+import { updateStorage } from "../../storage";
 import { decodeAssignmentFromArray } from "./decode";
 import { AssignmentsStorage } from "../../../constant";
+import { knownAssignments } from "../../tact/coursework";
 
-/**
- * Save Assignments to Storage.
- * @param hostname - A PRIMARY key for storage. Usually a hostname of Sakai LMS.
- * @param assignments - An array of Assignment to be saved.
- */
-export const saveAssignments = (hostname: string, assignments: Array<Assignment>): Promise<string> => {
-    return toStorage(hostname, AssignmentsStorage, assignments);
+/** 非表示などの印を付けた課題を保存する。取り置きだけにある新しい課題は、その講義に足す。 */
+export const saveAssignmentEntry = async (hostname: string, changedEntry: AssignmentEntry): Promise<void> => {
+    const stored: any[] = await updateStorage<any[]>(hostname, AssignmentsStorage, [], assignments => assignments.map(assignment =>
+        ({ ...assignment, entries: assignment.entries.map((entry: any) => entry.id === changedEntry.id ? { ...entry, checkTimestamp: changedEntry.checkTimestamp } : entry) })));
+    if (stored.some(({ entries }) => entries.some(({ id }: any) => id === changedEntry.id))) return;
+    const known = await knownAssignments(stored.map(({ course }) => course.id));
+    const courseId = Array.from(known.keys()).find(id => known.get(id)!.some(item => item.id === changedEntry.id));
+    if (!courseId) return;
+    await updateStorage<any[]>(hostname, AssignmentsStorage, [], assignments => assignments.map(assignment =>
+        assignment.course.id === courseId ? { ...assignment, entries: [...assignment.entries, changedEntry] } : assignment));
 };
 
-/**
- * Save single AssignmentEntry to Storage.
- * @param hostname - A PRIMARY key for storage. Usually a hostname of Sakai LMS.
- * @param changedEntry - An AssignmentEntry to be saved.
- */
-export const saveAssignmentEntry = async (hostname: string, changedEntry: AssignmentEntry) => {
-    const assignments = await fromStorage(hostname, AssignmentsStorage, decodeAssignmentFromArray);
-    LOOP:
-        for (const assignment of assignments) {
-            const entries = assignment.getEntries();
-            for (let i = 0; i < entries.length; i++) {
-                if (entries[i].id === changedEntry.id) {
-                    entries[i] = changedEntry;
-                    break LOOP;
-                }
-            }
-        }
-    await saveAssignments(hostname, assignments);
-};
+/** 講義を開いたので、その講義の課題を既読にする。画面に出ている課題も保存し、次に読んだ時に新しいものと数えないようにする。 */
+export const markAssignmentsRead = (hostname: string, own: Assignment) =>
+    updateStorage<any[]>(hostname, AssignmentsStorage, [], assignments => decodeAssignmentFromArray(assignments).map(assignment => {
+        if (assignment.course.id !== own.course.id) return assignment;
+        const known = assignment.getEntriesMap();
+        // 非表示の印は、別のタブで戻したばかりかもしれないので、必ず保存してある方を使う。
+        const shown = new Map(own.entries.map((entry): [string, AssignmentEntry] => {
+            const copy = _.cloneDeep(entry), old = known.get(entry.id);
+            if (old) copy.checkTimestamp = old.checkTimestamp;
+            return [copy.id, copy];
+        }));
+        const entries = mergeEntries(known, shown), kept = new Set(entries.map(({ id }) => id));
+        // この画面が読んだ後に、別のタブで増えた課題も残す。
+        return new Assignment(assignment.course, [...entries, ...assignment.entries.filter(({ id }) => !kept.has(id))], true);
+    }));

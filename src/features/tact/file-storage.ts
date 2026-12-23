@@ -1,3 +1,5 @@
+import { isAway } from "../storage";
+
 /**
  * TACTフォルダ機能のファイルストレージ管理
  * ファイルシステムノードの型定義とローカルストレージ操作
@@ -31,6 +33,25 @@ export interface FileSystemNode {
     };
 }
 
+/** Sakai の日時は UTC の yyyyMMddHHmmssSSS。ISO 形式とエポックミリ秒も受け付ける。 */
+export function parseContentTime(value: unknown): number | undefined {
+    const text = String(value ?? '');
+    const m = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})\d{3}$/.exec(text);
+    const time = m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6])
+        : /^\d{12,13}$/.test(text) ? Number(text) : Date.parse(text);
+    return Number.isFinite(time) ? time : undefined;
+}
+
+/** フォルダの表示名と、中の資料の道筋に出る名前は違うことがある。道筋の名前は URL の最後にある。 */
+export function lastSegment(url: string | undefined): string | undefined {
+    const segment = url?.split(/[?#]/)[0].split('/').filter(Boolean).pop();
+    try {
+        return segment && decodeURIComponent(segment);
+    } catch {
+        return segment;
+    }
+}
+
 export class FileStorage {
     private static readonly STORAGE_KEY_PREFIX = 'tact-file-system';
     private nodes: Map<string, FileSystemNode> = new Map();
@@ -41,10 +62,6 @@ export class FileStorage {
      */
     setSiteId(siteId: string): void {
         if (this.currentSiteId !== siteId) {
-            // サイトが変更された場合、現在のデータを保存して新しいサイトのデータを読み込み
-            if (this.currentSiteId) {
-                this.saveToStorage();
-            }
             this.currentSiteId = siteId;
             this.loadFromStorage();
         }
@@ -60,11 +77,39 @@ export class FileStorage {
         return `${FileStorage.STORAGE_KEY_PREFIX}-${this.currentSiteId}`;
     }
 
+    /** 同じフォルダに同じ名前のものがあれば、2 つ目からは道筋の名前を ID に足して分ける。1 つ目は、前に変えた名前を引き継げるよう元の ID のまま。 */
+    createNodes(items: any[]): FileSystemNode[] {
+        const groups = new Map<string, any[]>();
+        items.forEach(item => { const id = this.generateId(item); groups.set(id, [...(groups.get(id) ?? []), item]); });
+        const ids = new Map<any, string>();
+        // 前に取り込んだものは、同名の片方が消えても元の ID のままにする。変えた名前がもう一方へ移らない。
+        const known = new Map(this.getAllNodes().map(node => [node.url, node.id]));
+        groups.forEach((same, id) => {
+            const taken = new Set<string>();
+            same.forEach(item => {
+                const old = known.get(item.url);
+                if (!item.url || !old || taken.has(old) || old !== id && !old.startsWith(`${id}#`)) return;
+                ids.set(item, old);
+                taken.add(old);
+            });
+            // 消えた資料に付けた名前を、あとから足された同名の別の資料に引き継がない。
+            const before = this.nodes.get(id)?.url;
+            if (before && !same.some(({ url }) => url === before)) taken.add(id);
+            const own = (item: any) => lastSegment(item.url) === item.title ? 0 : 1;
+            same.filter(item => !ids.has(item)).sort((a, b) => own(a) - own(b) || String(a.url).localeCompare(String(b.url)))
+                .forEach((item, index) => {
+                    const free = taken.has(id) ? `${id}#${lastSegment(item.url) ?? index}` : id;
+                    ids.set(item, free);
+                    taken.add(free);
+                });
+        });
+        return items.map(item => this.createNodeFromApiData(item, undefined, ids.get(item)));
+    }
+
     /**
      * APIデータからFileSystemNodeを作成
      */
-    createNodeFromApiData(item: any, containerId?: string): FileSystemNode {
-        const id = this.generateId(item);
+    createNodeFromApiData(item: any, containerId?: string, id = this.generateId(item)): FileSystemNode {
         const isFolder = item.type === 'collection';
         
         // 既存のノードがあるかチェック（名前変更などの情報を保持）
@@ -85,7 +130,8 @@ export class FileStorage {
             parentId: containerId,
             metadata: {
                 contentType: item.contentType,
-                ...existingNode?.metadata
+                size: item.type !== 'collection' && Number.isFinite(Number(item.size ?? NaN)) ? Number(item.size) : undefined,
+                lastModified: item.modifiedDate || item.modifiedTime
             },
             localChanges: existingNode?.localChanges || {
                 moved: false,
@@ -174,6 +220,7 @@ export class FileStorage {
      * ローカルストレージに保存。失敗時はメモリ上の変更を元に戻す。
      */
     private saveToStorage(): boolean {
+        if (isAway()) return false;
         // ロールバック用にスナップショットを保持
         const snapshot = new Map(this.nodes);
         try {
@@ -203,21 +250,20 @@ export class FileStorage {
      * ノードの表示名を変更
      */
     renameNode(id: string, newDisplayName: string): boolean {
-        // IDベースでの検索
-        let node = this.nodes.get(id);
-        
-        // 見つからない場合は名前ベースで検索
-        if (!node) {
-            const decodedId = this.decodeNodeId(id);
-            node = Array.from(this.nodes.values()).find(n => n.originalName === decodedId || n.displayName === decodedId);
-        }
-        
+        // 別のタブで変えた名前を消さないよう、今の保存内容を読んでから変える。
+        const mine = this.nodes.get(id);
+        this.loadFromStorage();
+        const node = this.nodes.get(id) ?? mine;
         if (!node) return false;
+        this.nodes.set(id, node);
 
+        const { displayName } = node;
         node.displayName = newDisplayName;
         node.localChanges.renamed = node.displayName !== node.originalName;
-        this.saveToStorage();
-        return true;
+        if (this.saveToStorage()) return true;
+        node.displayName = displayName;
+        node.localChanges.renamed = displayName !== node.originalName;
+        return false;
     }
 
     /**

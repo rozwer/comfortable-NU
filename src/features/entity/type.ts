@@ -15,6 +15,7 @@ export interface EntryProtocol {
     title: string;
     dueTime: number;
     hasFinished: boolean;
+    checkTimestamp?: string | number;
 
     getTimestamp(currentTime: number, showLateAcceptedEntry: boolean): number;
 

@@ -32,7 +32,10 @@ src/
 ```bash
 npm install              # 依存インストール
 npm test                 # テスト実行
+npm run dev              # 専用 Chrome で実際の TACT に開発版を重ねる（保存で自動反映）
 npm run build:chrome     # Chrome 向けビルド
+node tasks/userscript.js # Safari 版（Userscripts アプリで動く 1 ファイル）を作る
+node tasks/demo.js       # LP で動く拡張と、LP から配る Safari 版を、直前のビルドに差し替える
 npm run build:firefox    # Firefox 向けビルド
 npm run build:all        # 全ブラウザビルド
 ```

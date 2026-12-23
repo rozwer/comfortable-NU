@@ -1,382 +1,176 @@
-/**
- * TACTメモ機能のコア実装
- * 講義ごとのメモ作成・管理・エクスポート機能の基盤
- */
-/**
- * TACTメモ機能のコア実装
- * 講義ごとのメモ作成・管理・エクスポート機能
- */
-/**
- * TACT Portal Memo System
- * TACTポータル用のメモ機能を提供します
- */
+/** 講義メモの保存。拡張の保存領域に置くので、TACT のサイトデータを消しても残る。 */
+import { fromStorage, isAway, updateStorage, withLock } from "../storage";
 
-/**
- * リンクアイテムのデータ構造
- */
-export interface LinkItem {
+export interface Memo {
     id: string;
-    url: string;
-    title: string;
-    description?: string;
+    /** 講義に付けないメモは空 */
+    courseId: string;
+    courseName: string;
+    /** 1 行目を題として扱う */
+    text: string;
+    createdAt: number;
+    updatedAt: number;
+    archived?: boolean;
+    /** バインダーで書いた時の、授業の回 */
+    session?: number;
+    /** 元になったお知らせ */
+    notice?: { key: string; title: string };
+}
+interface Store { moved?: boolean; notes: Record<string, Memo> }
+
+const AREA = "cnu-memos";
+const KEY = "memos";
+/** 以前の保存場所（TACT のページの localStorage） */
+const OLD_KEY = "tact-lecture-notes";
+const EMPTY: Store = { notes: {} };
+
+export const titleOf = (memo: Memo) => memo.text.split("\n").map(line => line.trim()).find(Boolean) ?? "新しいメモ";
+export const linksIn = (text: string) => Array.from(new Set(text.match(/https?:\/\/[^\s<>"「」『』（）、。]+/g) ?? []));
+
+/** 以前の形のメモ。リンクは別の欄だったので、本文の末尾へ「題 URL」の行で移す。 */
+export function fromOld(list: unknown): Memo[] {
+    if (!Array.isArray(list)) return [];
+    return list.filter(note => note && typeof note.id === "string").map(note => {
+        const links = (Array.isArray(note.links) ? note.links : []).filter((link: any) => link?.url)
+            .map((link: any) => /^リンク \d+$/.test(link.title ?? "") || !link.title ? link.url : `${link.title} ${link.url}`);
+        const createdAt = Date.parse(note.createdAt) || Date.now();
+        return {
+            id: note.id, courseId: note.lectureId ?? "", courseName: note.lectureName ?? "",
+            text: [note.note ?? "", links.join("\n")].filter(Boolean).join("\n\n"), createdAt, updatedAt: Date.parse(note.updatedAt) || createdAt,
+        };
+    });
+}
+
+function readOld(): any[] {
+    try {
+        const list = JSON.parse(localStorage.getItem(OLD_KEY) ?? "[]");
+        return Array.isArray(list) ? list : [];
+    } catch {
+        return [];
+    }
+}
+
+/** 書いてからまだ保存していない画面。閉じてすぐ開き直しても、続きから書けるようにする。 */
+export const waiting = new Set<() => Promise<unknown>>();
+
+/** 初回だけ以前のメモを移す。元の分は、前の版に戻した時のために残しておく。 */
+export async function loadMemos(): Promise<Memo[]> {
+    await Promise.all(Array.from(waiting, flush => flush()));
+    // 保存の途中なら、終わるのを待ってから読む。
+    let store = await withLock("cnu-update", () => fromStorage<Store>(AREA, KEY, stored => stored ?? EMPTY));
+    if (!store.moved) {
+        const old = fromOld(readOld());
+        store = await updateStorage<Store>(AREA, KEY, EMPTY, now => now.moved ? now : { moved: true, notes: { ...Object.fromEntries(old.map(memo => [memo.id, memo])), ...now.notes } });
+    }
+    return Object.keys(store.notes).map(id => store.notes[id]);
+}
+
+/** 変えたがまだ保存していない項目 */
+const edits = new WeakMap<Memo, Set<keyof Memo>>();
+/** この画面で作り、まだ一度も保存していないメモの id */
+const fresh = new Set<string>();
+export function editMemo(memo: Memo, change: Partial<Memo>): void {
+    Object.assign(memo, change);
+    edits.set(memo, new Set([...Array.from(edits.get(memo) ?? []), ...Object.keys(change) as (keyof Memo)[]]));
 }
 
 /**
- * 講義メモのデータ構造
+ * 変えた項目だけを書き、別のタブで変えたほかの項目を残す。空になったメモは残さない。
+ * 保存できたら画面のメモにも別のタブの変更を入れ、変わったものがあれば true を返す。別のタブで消されていれば、本文が空になる。
  */
-export interface LectureNote {
-    id: string;
-    lectureId: string;
-    lectureName: string;
-    note: string;
-    links: LinkItem[];
-    createdAt: Date;
-    updatedAt: Date;
-}
-
-/**
- * ローカルストレージのキー
- */
-const STORAGE_KEYS = {
-    LECTURE_NOTES: 'tact-lecture-notes',
-    LECTURE_LINKS: 'tact-lecture-links'
-} as const;
-
-/**
- * メモ管理クラス
- */
-export class MemoManager {
-    
-    /**
-     * 現在の講義IDを取得
-     */
-    private getCurrentLectureId(): string | null {
-        // TACTのURLから講義IDを抽出
-        const url = window.location.href;
-        const match = url.match(/\/site\/([^\/]+)/);
-        return match ? match[1] : null;
-    }
-
-    /**
-     * 現在の講義名を取得
-     */
-    private getCurrentLectureName(): string {
-        // 1. ページヘッダーから講義名を取得
-        const headerTitle = document.querySelector('.Mrphs-hierarchy--siteName');
-        if (headerTitle && headerTitle.textContent) {
-            const lectureName = headerTitle.textContent.trim();
-            if (lectureName && lectureName !== 'TACT') {
-                return lectureName;
+export async function saveMemo(memo: Memo): Promise<boolean> {
+    const keys = edits.get(memo), mine = { ...memo };
+    edits.delete(memo);
+    let saved: Memo;
+    try {
+        await updateStorage<Store>(AREA, KEY, EMPTY, store => {
+            const notes = { ...store.notes }, old = notes[mine.id];
+            const own = Object.fromEntries(Array.from(keys ?? [], key => [key, mine[key]]));
+            // 別のタブで消したメモを、講義や回を変えただけで本文ごと戻さない。
+            if (!old && keys && !keys.has("text") && !fresh.has(mine.id)) {
+                saved = { ...mine, text: "" };
+                return store;
             }
-        }
-        
-        // 2. ナビゲーションの現在のツールから講義名を取得
-        const currentTool = document.querySelector('.Mrphs-toolTitleNav__link--current');
-        if (currentTool && currentTool.textContent) {
-            // ツール名ではなく、その親要素から講義名を探す
-            const toolContainer = currentTool.closest('.Mrphs-toolTitleNav');
-            if (toolContainer) {
-                const siteTitle = toolContainer.querySelector('.Mrphs-toolTitleNav__title');
-                if (siteTitle && siteTitle.textContent) {
-                    const lectureName = siteTitle.textContent.trim();
-                    if (lectureName && lectureName !== 'TACT') {
-                        return lectureName;
-                    }
-                }
-            }
-        }
-        
-        // 3. ページタイトルから講義名を取得
-        const pageTitle = document.title;
-        if (pageTitle) {
-            // "講義名 : ツール名 : TACT" の形式を想定
-            const parts = pageTitle.split(':');
-            if (parts.length >= 2) {
-                const lectureName = parts[0].trim();
-                if (lectureName && lectureName !== 'TACT' && lectureName !== 'Home') {
-                    return lectureName;
-                }
-            }
-        }
-        
-        // 4. URLから講義IDを取得して講義名として使用
-        const lectureId = this.getCurrentLectureId();
-        if (lectureId && lectureId !== 'portal') {
-            return `講義 (${lectureId})`;
-        }
-        
-        return '不明な講義';
-    }
-
-    /**
-     * すべてのメモを取得
-     */
-    getAllNotes(): LectureNote[] {
-        const stored = localStorage.getItem(STORAGE_KEYS.LECTURE_NOTES);
-        if (!stored) return [];
-
-        try {
-            const parsed = JSON.parse(stored);
-            if (!Array.isArray(parsed)) {
-                console.warn('Invalid lecture notes format, expected array');
-                return [];
-            }
-            return parsed
-                .filter((note: any) => note && typeof note === 'object' && typeof note.id === 'string')
-                .map((note: any) => ({
-                    ...note,
-                    createdAt: new Date(note.createdAt),
-                    updatedAt: new Date(note.updatedAt)
-                }));
-        } catch (error) {
-            console.error('メモの読み込みに失敗しました:', error);
-            return [];
-        }
-    }
-
-    /**
-     * 特定の講義のメモを取得
-     */
-    getNotesByLectureId(lectureId: string): LectureNote[] {
-        return this.getAllNotes().filter(note => note.lectureId === lectureId);
-    }
-
-    /**
-     * 現在の講義のメモを取得
-     */
-    getCurrentLectureNotes(): LectureNote[] {
-        const lectureId = this.getCurrentLectureId();
-        if (!lectureId) return [];
-        return this.getNotesByLectureId(lectureId);
-    }
-
-    /**
-     * メモを保存
-     */
-    saveNote(note: string, links: LinkItem[] = []): string {
-        const lectureId = this.getCurrentLectureId();
-        if (!lectureId) {
-            throw new Error('現在の講義IDを取得できません');
-        }
-
-        const lectureName = this.getCurrentLectureName();
-        const noteId = `note_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-        const now = new Date();
-
-        const newNote: LectureNote = {
-            id: noteId,
-            lectureId,
-            lectureName,
-            note,
-            links,
-            createdAt: now,
-            updatedAt: now
-        };
-
-        const allNotes = this.getAllNotes();
-        allNotes.push(newNote);
-
-        try {
-            localStorage.setItem(STORAGE_KEYS.LECTURE_NOTES, JSON.stringify(allNotes));
-        } catch (error) {
-            if (error instanceof DOMException && error.name === 'QuotaExceededError') {
-                throw new Error('ストレージの容量が不足しています。古いメモを削除してください。');
-            }
-            throw error;
-        }
-        return noteId;
-    }
-
-    /**
-     * メモを更新
-     */
-    updateNote(noteId: string, note: string, links: LinkItem[] = []): boolean {
-        const allNotes = this.getAllNotes();
-        const index = allNotes.findIndex(n => n.id === noteId);
-        
-        if (index === -1) return false;
-        
-        allNotes[index] = {
-            ...allNotes[index],
-            note,
-            links,
-            updatedAt: new Date()
-        };
-
-        try {
-            localStorage.setItem(STORAGE_KEYS.LECTURE_NOTES, JSON.stringify(allNotes));
-        } catch (error) {
-            if (error instanceof DOMException && error.name === 'QuotaExceededError') {
-                throw new Error('ストレージの容量が不足しています。古いメモを削除してください。');
-            }
-            throw error;
-        }
-        return true;
-    }
-
-    /**
-     * メモを削除
-     */
-    deleteNote(noteId: string): boolean {
-        const allNotes = this.getAllNotes();
-        const filteredNotes = allNotes.filter(note => note.id !== noteId);
-        
-        if (filteredNotes.length === allNotes.length) return false;
-        
-        localStorage.setItem(STORAGE_KEYS.LECTURE_NOTES, JSON.stringify(filteredNotes));
-        return true;
-    }
-
-    /**
-     * 講義一覧を取得（メモがある講義のみ）
-     */
-    getLectureList(): Array<{lectureId: string, lectureName: string, noteCount: number}> {
-        const allNotes = this.getAllNotes();
-        const lectureMap = new Map<string, {lectureName: string, noteCount: number}>();
-        
-        allNotes.forEach(note => {
-            if (lectureMap.has(note.lectureId)) {
-                lectureMap.get(note.lectureId)!.noteCount++;
-            } else {
-                lectureMap.set(note.lectureId, {
-                    lectureName: note.lectureName,
-                    noteCount: 1
-                });
-            }
+            saved = old && keys ? { ...old, ...own, updatedAt: Math.max(old.updatedAt, mine.updatedAt) } : mine;
+            if (saved.text.trim()) notes[mine.id] = saved;
+            else delete notes[mine.id];
+            return { ...store, notes };
         });
-        
-        return Array.from(lectureMap.entries()).map(([lectureId, data]) => ({
-            lectureId,
-            ...data
-        }));
+    } catch (error) {
+        edits.set(memo, new Set([...Array.from(keys ?? []), ...Array.from(edits.get(memo) ?? [])]));
+        if (!keys && edits.get(memo)!.size === 0) edits.delete(memo);
+        throw error;
     }
+    fresh.delete(memo.id);
+    if (edits.has(memo)) return false; // 保存の間に続きを書いた。次の保存で合わせる
+    const changed = differs(memo, saved!);
+    Object.assign(memo, { archived: undefined, session: undefined }, saved!);
+    return changed;
+}
+const differs = (a: Memo, b: Memo) => a.text !== b.text || a.courseId !== b.courseId || a.session !== b.session || !!a.archived !== !!b.archived;
 
-    /**
-     * メモをエクスポート
-     */
-    exportNotes(lectureId?: string): string {
-        const notes = lectureId ? this.getNotesByLectureId(lectureId) : this.getAllNotes();
-        return JSON.stringify(notes, null, 2);
-    }
+/** 片付けた印だけを変え、別のタブで書いた本文を残す。 */
+export const archiveMemo = (id: string, archived: boolean) => updateStorage<Store>(AREA, KEY, EMPTY, store =>
+    store.notes[id] ? { ...store, notes: { ...store.notes, [id]: { ...store.notes[id], archived } } } : store);
 
-    /**
-     * メモをインポート
-     */
-    importNotes(jsonData: string): boolean {
-        try {
-            const importedNotes: LectureNote[] = JSON.parse(jsonData);
-            const currentNotes = this.getAllNotes();
-            
-            // 重複チェック（同じIDがあれば上書き、なければ追加）
-            importedNotes.forEach(importedNote => {
-                const existingIndex = currentNotes.findIndex(note => note.id === importedNote.id);
-                if (existingIndex !== -1) {
-                    currentNotes[existingIndex] = {
-                        ...importedNote,
-                        createdAt: new Date(importedNote.createdAt),
-                        updatedAt: new Date(importedNote.updatedAt)
-                    };
-                } else {
-                    currentNotes.push({
-                        ...importedNote,
-                        createdAt: new Date(importedNote.createdAt),
-                        updatedAt: new Date(importedNote.updatedAt)
-                    });
-                }
-            });
-            
-            localStorage.setItem(STORAGE_KEYS.LECTURE_NOTES, JSON.stringify(currentNotes));
-            return true;
-        } catch (error) {
-            console.error('メモのインポートに失敗しました:', error);
-            return false;
-        }
-    }
-
-    /**
-     * メモを検索
-     */
-    searchNotes(query: string, lectureId?: string): LectureNote[] {
-        if (!query || query.trim().length < 2) return [];
-        const notes = lectureId ? this.getNotesByLectureId(lectureId) : this.getAllNotes();
-        const lowercaseQuery = query.toLowerCase();
-        
-        return notes.filter(note => 
-            note.note.toLowerCase().includes(lowercaseQuery) ||
-            note.lectureName.toLowerCase().includes(lowercaseQuery) ||
-            note.links.some(link => 
-                link.title.toLowerCase().includes(lowercaseQuery) ||
-                link.url.toLowerCase().includes(lowercaseQuery) ||
-                (link.description && link.description.toLowerCase().includes(lowercaseQuery))
-            )
-        );
-    }
+/** ほかのタブや画面での変更を受け取る。返した関数で止める。 */
+export function watchMemos(run: (memos: Memo[]) => void): () => void {
+    const watch = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+        const store: Store | undefined = area === "local" ? changes[AREA]?.newValue?.[KEY] : undefined;
+        if (store && !isAway()) run(Object.keys(store.notes).map(id => store.notes[id]));
+    };
+    chrome.storage.onChanged.addListener(watch);
+    return () => chrome.storage.onChanged.removeListener(watch);
 }
 
-/**
- * リンク管理クラス
- */
-export class LinkManager {
-    
-    /**
-     * すべてのリンクを取得
-     */
-    getAllLinks(): LinkItem[] {
-        const stored = localStorage.getItem(STORAGE_KEYS.LECTURE_LINKS);
-        if (!stored) return [];
-        
-        try {
-            return JSON.parse(stored);
-        } catch (error) {
-            console.error('リンクの読み込みに失敗しました:', error);
-            return [];
+/** 画面のメモに、保存された内容を重ねる。書いている途中（busy）のものは画面の側を残す。 */
+export function mergeMemos(mine: Memo[], stored: Memo[], busy: (memo: Memo) => boolean): { memos: Memo[]; changed: boolean } {
+    const own = new Map(mine.map(memo => [memo.id, memo]));
+    let changed = false;
+    const memos = stored.map(memo => {
+        const old = own.get(memo.id);
+        own.delete(memo.id);
+        if (!old) { changed = true; return memo; }
+        if (!busy(old) && (memo.updatedAt > old.updatedAt || (memo.updatedAt === old.updatedAt && differs(memo, old)))) {
+            Object.assign(old, { archived: undefined, session: undefined }, memo);
+            changed = true;
         }
-    }
+        return old;
+    });
+    own.forEach(memo => {
+        if (busy(memo) || !memo.text.trim()) memos.push(memo);
+        else changed = true; // ほかで消された
+    });
+    return { memos, changed };
+}
 
-    /**
-     * リンクを保存
-     */
-    saveLink(url: string, title: string, description?: string): string {
-        const linkId = `link_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-        
-        const newLink: LinkItem = {
-            id: linkId,
-            url,
-            title,
-            description
-        };
+export async function deleteMemo(id: string): Promise<void> {
+    await updateStorage<Store>(AREA, KEY, EMPTY, store => {
+        const notes = { ...store.notes };
+        delete notes[id];
+        return { ...store, notes };
+    });
+    const old = readOld();
+    if (old.some(note => note?.id === id)) localStorage.setItem(OLD_KEY, JSON.stringify(old.filter(note => note?.id !== id)));
+}
 
-        const allLinks = this.getAllLinks();
-        allLinks.push(newLink);
-        
-        localStorage.setItem(STORAGE_KEYS.LECTURE_LINKS, JSON.stringify(allLinks));
-        return linkId;
-    }
+export const newMemo = (courseId: string, courseName: string, text = "", notice?: Memo["notice"]): Memo => {
+    const now = Date.now(), id = `note_${now}_${Math.random().toString(36).slice(2, 11)}`;
+    fresh.add(id);
+    return { id, courseId, courseName, text, createdAt: now, updatedAt: now, ...(notice && { notice }) };
+};
 
-    /**
-     * リンクを削除
-     */
-    deleteLink(linkId: string): boolean {
-        const allLinks = this.getAllLinks();
-        const filteredLinks = allLinks.filter(link => link.id !== linkId);
-        
-        if (filteredLinks.length === allLinks.length) return false;
-        
-        localStorage.setItem(STORAGE_KEYS.LECTURE_LINKS, JSON.stringify(filteredLinks));
-        return true;
-    }
-
-    /**
-     * URLからタイトルを自動取得
-     */
-    async fetchUrlTitle(url: string): Promise<string> {
-        try {
-            // CORS制限のため、実際の実装ではプロキシサーバーが必要
-            // 現在はURL自体をタイトルとして返す
-            const urlObj = new URL(url);
-            return urlObj.hostname + urlObj.pathname;
-        } catch (error) {
-            return url;
-        }
-    }
+/** 講義ごとにまとめた Markdown */
+export function toMarkdown(memos: Memo[]): string {
+    const courses = new Map<string, Memo[]>();
+    memos.forEach(memo => {
+        const name = memo.courseName || "講義なし";
+        courses.set(name, [...(courses.get(name) ?? []), memo]);
+    });
+    const day = (time: number) => { const d = new Date(time); return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`; };
+    return Array.from(courses.entries()).map(([name, list]) => [`# ${name}`, ...list.map(memo => {
+        const title = titleOf(memo);
+        const rest = memo.text.replace(/^\s+/, "").slice(title.length).trim();
+        return [`## ${title}`, `更新: ${day(memo.updatedAt)}`, rest].filter(Boolean).join("\n\n");
+    })].join("\n\n")).join("\n\n") + "\n";
 }

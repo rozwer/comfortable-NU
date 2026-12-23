@@ -1,45 +1,38 @@
 const fs = require("fs").promises;
 const path = require("path");
+const { clientId } = require("../src/features/calendar/oauth.json");
+
+function manifestFor(browser, google = !!clientId) {
+    const manifest = { ...require("../manifest.json"), version: require("../package.json").version };
+    if (browser === "firefox") {
+        manifest.background = { scripts: [manifest.background.service_worker] };
+        manifest.host_permissions = [...manifest.host_permissions, ...manifest.optional_host_permissions];
+        delete manifest.optional_host_permissions;
+        delete manifest.oauth2;
+        if (!google) {
+            manifest.permissions = manifest.permissions.filter(permission => permission !== "identity");
+            manifest.host_permissions = manifest.host_permissions.filter(host => host !== "https://www.googleapis.com/*");
+        }
+        const { gecko } = require("../manifest-firefox.json").browser_specific_settings;
+        // TACT の通知設定は利用者 ID、シラバスや資料の取得は講義情報を送る。Google 連携時は OAuth も使う。
+        const required = [...gecko.data_collection_permissions.required];
+        if (google) required.push("authenticationInfo");
+        manifest.browser_specific_settings = { gecko: { ...gecko, data_collection_permissions: { required } } };
+    }
+    return manifest;
+}
 
 module.exports = class MergeManifestWebpackPlugin {
-    constructor(options) {
-        this.options = options || {
-            browser: "chrome"
-        };
+    constructor({ browser }) {
+        this.browser = browser;
     }
 
     apply(compiler) {
-        compiler.hooks.done.tap("ManifestPlugin", async (stats) => {
-            const { browser } = this.options;
-            const packagePath = path.resolve(__dirname, "..") + "/package.json";
-            const manifestPath = path.resolve(__dirname, "..") + "/manifest.json";
-            const manifestV2Path = path.resolve(__dirname, "..") + "/manifest-v2.json";
-            const firefoxManifestPath = path.resolve(__dirname, "..") + "/manifest-firefox.json";
-            const savePath = path.resolve(__dirname, "..") + `/dist/source/${browser}/manifest.json`;
-
-            const packageJson = await fs.readFile(packagePath, "utf8");
-            const manifestJson = await fs.readFile(manifestPath, "utf8");
-            const manifestV2Json = await fs.readFile(manifestV2Path, "utf8");
-            const ffManifestJson = await fs.readFile(firefoxManifestPath, "utf8");
-            let mergeManifestJson;
-            switch (browser) {
-                case "chrome":
-                    mergeManifestJson = { ...JSON.parse(manifestJson) };
-                    break;
-                case "firefox":
-                    mergeManifestJson = { ...JSON.parse(manifestV2Json), ...JSON.parse(ffManifestJson) };
-                    break;
-                case "safari":
-                    mergeManifestJson = { ...JSON.parse(manifestV2Json) };
-                    mergeManifestJson.content_scripts[0].matches[0] = "https://*/*";
-                    break;
-                case "edge":
-                    mergeManifestJson = { ...JSON.parse(manifestJson) };
-                    break;
-            }
-            mergeManifestJson.version = JSON.parse(packageJson).version;
-            await fs.writeFile(savePath, JSON.stringify(mergeManifestJson, null, 1));
-            console.log("Merge manifest: Success ");
+        compiler.hooks.done.tapPromise("ManifestPlugin", async stats => {
+            if (stats.hasErrors()) return;
+            const file = path.join(compiler.outputPath, "manifest.json");
+            await fs.writeFile(file, JSON.stringify(manifestFor(this.browser), null, 1));
         });
     }
 };
+module.exports.manifestFor = manifestFor;

@@ -1,0 +1,90 @@
+/* Comfortable Sakai c964f06 の共通CSSに、NU独自の機能とTACT上での配置だけを補う。 */
+:root {
+    /* TACT（Sakai の morpheus スキン）の変数を参照する。右側は TACT 外のポップアップ用の同じ値。 */
+    --cnu-primary: var(--sakai-primary-color-1, #002c76);
+    --cnu-hover: var(--sakai-primary-color-2, #00225b);
+    --cnu-on-primary: var(--sakai-text-color-inverted, #fff);
+    --cnu-link: var(--link-color, #002c76);
+    --cnu-surface: var(--sakai-background-color-1, #fff);
+    --cnu-subtle: var(--sakai-background-color-2, #f3f3f4);
+    --cnu-ink: var(--sakai-text-color-1, #333435);
+    --cnu-muted: var(--sakai-text-color-dimmed, #454749);
+    --cnu-border: var(--button-border-color, #d3d4d6);
+    --cnu-error: var(--errorBanner-color, #9e0008);
+    --cnu-error-bg: var(--errorBanner-bgcolor, #fae6e7);
+    --cnu-success: var(--successBanner-color, #046b32);
+    --cnu-success-bg: var(--successBanner-bgcolor, #e6f6ed);
+    --cnu-info: var(--infoBanner-color, #196390);
+    --cnu-info-bg: var(--infoBanner-bgcolor, #e9f5fc);
+    --cnu-radius: var(--sakai-button-border-radius, 4px);
+    --cnu-shadow: var(--elevation-8dp, 0 3px 14px 2px rgba(0, 0, 0, .12));
+    --cnu-font: var(--sakai-font-family, "Open Sans", sans-serif);
+}
+
+/* ダークテーマ。拡張の設定で選んだ時はミニサカイと TACT に重ねて開く画面だけに、TACT 自体がダークの時はページ全体に効かせる。値は TACT のダークテーマと同じ。 */
+[data-cs-theme="dark"],
+html.sakaiUserTheme-dark,
+:is(html[data-cnu-theme="dark"], html.sakaiUserTheme-dark) :is(.cs-tact-overlay, .cs-sync-modal, .cs-sync-toast, .cs-material-dialog-overlay) {
+    --cnu-primary: #3b70c4; /* 紺のままでは暗い地に沈む */
+    --cnu-hover: #4c81d4;
+    --cnu-on-primary: #fff;
+    --cnu-link: #8fbcff;
+    --cnu-surface: #1f2225;
+    --cnu-subtle: #31353b;
+    --cnu-ink: #d3d4d6;
+    --cnu-muted: #b4b8bd;
+    --cnu-border: #4b525a;
+    --cnu-error: #f0898e;
+    --cnu-error-bg: #3d1d20;
+    --cnu-success: #7fd1a0;
+    --cnu-success-bg: #173426;
+    --cnu-info: #8cc8ee;
+    --cnu-info-bg: #17303f;
+}
+/* 入力欄やボタンは TACT の CSS が色を付けるので、開く画面の中だけ TACT の変数も暗い値にする。 */
+[data-cs-theme="dark"],
+:is(html[data-cnu-theme="dark"], html.sakaiUserTheme-dark) :is(.cs-tact-overlay, .cs-sync-modal, .cs-sync-toast, .cs-material-dialog-overlay) {
+    color-scheme: dark;
+    --sakai-background-color-1: var(--cnu-surface);
+    --sakai-background-color-2: var(--cnu-subtle);
+    --sakai-background-color-3: #434950;
+    --sakai-text-color-1: var(--cnu-ink);
+    --sakai-text-color-2: #e9eaeb;
+    --sakai-text-color-3: var(--cnu-link);
+    --sakai-text-color-dimmed: var(--cnu-muted);
+    --sakai-border-color: var(--cnu-border);
+    --link-color: var(--cnu-link);
+    --link-active-color: var(--cnu-link);
+    --link-hover-color: #b5d3ff;
+    --link-visited-color: var(--cnu-link);
+    --button-background: var(--cnu-subtle);
+    --button-text-color: var(--cnu-ink);
+    --button-border-color: var(--cnu-border);
+    --button-hover-background: #434950;
+    --button-hover-text-color: #fff;
+    --button-active-background: #434950;
+    --button-disabled-background: var(--cnu-subtle);
+    --button-disabled-border-color: var(--cnu-border);
+    --button-primary-background: var(--cnu-primary);
+}
+:is(html[data-cnu-theme="dark"], html.sakaiUserTheme-dark) :is(.cs-tact-overlay, .cs-sync-modal) select:not([multiple]) { background-image: url(/library/skin/morpheus-default/images/icon-arrow-down-dark.png); }
+[data-cs-theme="dark"] .closebtn img { filter: invert(1); }
+
+/* お気に入りバー: 新着資料の印 */
+:is(.cs-notification-badge, .cs-new-file-badge) { position: relative; }
+.cs-new-file-badge::before {
+    content: "";
+    position: absolute;
+    top: 1px;
+    right: 3px;
+    width: 8px;
+    height: 8px;
+    padding: 1px;
+    border: 1px solid #fffefe;
+    border-radius: 50%;
+    background: #f81000;
+}
+
+/* 新着の件数 */
+.cs-count { display: inline-block; min-width: 18px; margin-left: 6px; padding: 0 5px; border-radius: var(--cnu-radius); background: var(--cnu-primary); color: var(--cnu-on-primary); font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; }
+.cs-count:empty { display: none; }
