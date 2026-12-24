@@ -1,24 +1,27 @@
+import { isOutdated } from "../features/storage";
 import React, { useContext } from "react";
 import { useTranslation } from "./helper";
 import { createLogger } from "../utils/logger";
-import { formatTimestamp, getEntities, updateIsReadFlag } from "../utils";
+import { createDateString, dismissalText, formatTimestamp, getDaysUntil, getEntities, updateIsReadFlag } from "../utils";
 
 const logger = createLogger('main');
-import { EntityUnion, EntryTab, EntryUnion, MemoAddInfo } from "./entryTab";
+import { EntityUnion, EntryTab, EntryUnion, MemoAddInfo, dueTone } from "./entryTab";
 import { SettingsChange, SettingsTab } from "./settings";
 import { SubmittedEntryList } from "./submittedEntryList";
-import { DismissedEntryList } from "./dismissedEntryList";
+import { EntryActions, EntryCourses, EntryWithCourse } from "./entryRow";
 import _ from "lodash";
+import { icon } from "../features/shared/icons";
+import { MaxTimestamp } from "../constant";
 import { applyColorSettings, toggleMiniSakai } from "../minisakai";
 import { Settings } from "../features/setting/types";
 import { getStoredSettings } from "../features/setting/getSetting";
-import { saveSettings } from "../features/setting/saveSetting";
+import { saveSetting } from "../features/setting/saveSetting";
 import { addFavoritedCourseSites } from "../features/favorite";
 import { getBaseURL } from "../features/api/fetch";
 import { v4 as uuidv4 } from "uuid";
 import { MemoEntry } from "../features/entity/memo/types";
 import { removeMemoEntry, saveNewMemoEntry } from "../features/entity/memo/saveMemo";
-import { createFavoritesBar, resetFavoritesBar } from "./favoritesBar";
+import { createFavoritesBar, dueByCourse, resetFavoritesBar } from "./favoritesBar";
 import { getSakaiCourses } from "../features/course/getCourse";
 import { DatepickerModal } from "./datepickerModal";
 import { i18nMessage } from "../features/chrome/index";
@@ -41,18 +44,9 @@ type MiniSakaiRootProps = { subset: boolean; hostname: string };
 type MiniSakaiRootState = {
     settings: Settings;
     entities: EntityUnion[];
-    /**
-     * -----------------------------------------------------------------
-     * Modified by: roz
-     * Date       : 2025-05-19
-     * Changes    : フィルタリングされたエントリを保持する状態を追加
-     * Category   : 状態管理
-     * -----------------------------------------------------------------
-     */
-    filteredEntities: {
-        submitted: EntryUnion[];
-        dismissed: EntryUnion[];
-    };
+    loading: boolean;
+    refreshing: boolean;
+    loadFailed: boolean;
     shownTab: "assignment" | "settings" | "submitted" | "dismissed";
     memoBoxShown: boolean;
     /**
@@ -64,37 +58,16 @@ type MiniSakaiRootState = {
      * -----------------------------------------------------------------
      */
     submittedMemoBoxShown: boolean; // 提出済みタブ用のメモボックス表示状態
-    /**
-     * -----------------------------------------------------------------
-     * Added by: roz
-     * Date       : 2025-05-20
-     * Changes    : 非表示タブ用のメモボックス表示状態を追加
-     * Category   : 状態管理
-     * -----------------------------------------------------------------
-     */
-    dismissedMemoBoxShown: boolean; // 非表示タブ用のメモボックス表示状態
-    /**
-     * -----------------------------------------------------------------
-     * Added by: roz
-     * Date       : 2025-05-20
-     * Changes    : 選択された非表示エントリを追加
-     * Category   : 状態管理
-     * -----------------------------------------------------------------
-     */
-    selectedDismissedEntry: EntryUnion | null; // 選択された非表示エントリ
-    /**
-     * -----------------------------------------------------------------
-     * Added by: roz
-     * Date       : 2025-05-20
-     * Changes    : 日付ピッカーモーダルの状態を追加
-     * Category   : 状態管理
-     * -----------------------------------------------------------------
-     */
-    datepickerModalOpen: boolean; // 日付ピッカーモーダルの表示状態
     currentEntry: EntryUnion | null; // 日付設定対象のエントリ
+    undo: { message: string; restore: () => Promise<void> } | null; // 直前に消した・隠したもの
 };
 
 export class MiniSakaiRoot extends React.Component<MiniSakaiRootProps, MiniSakaiRootState> {
+    private clock?: number;
+    private undoTimer?: number;
+    /** 後から始めた読み込みの結果を、先に始めた分で上書きしない */
+    private loads = 0;
+    private barState = "";
     private handleSubmittedTabClick: () => void;
     private handleDismissedTabClick: () => void;
 
@@ -103,22 +76,17 @@ export class MiniSakaiRoot extends React.Component<MiniSakaiRootProps, MiniSakai
         this.state = {
             settings: new Settings(),
             entities: new Array<EntityUnion>(),
-            filteredEntities: {
-                submitted: [],
-                dismissed: []
-            },
+            loading: true,
+            refreshing: false,
+            loadFailed: false,
             shownTab: "assignment",
             memoBoxShown: false,
             submittedMemoBoxShown: false,
-            dismissedMemoBoxShown: false,
-            selectedDismissedEntry: null,
-            datepickerModalOpen: false,
-            currentEntry: null
+            currentEntry: null,
+            undo: null
         };
 
-        this.onCheck = this.onCheck.bind(this);
         this.onMemoAdd = this.onMemoAdd.bind(this);
-        this.onMemoDelete = this.onMemoDelete.bind(this);
         this.onSettingsChange = this.onSettingsChange.bind(this);
 
         this.handleSubmittedTabClick = () => { this.setState({ shownTab: "submitted" }); };
@@ -140,43 +108,19 @@ export class MiniSakaiRoot extends React.Component<MiniSakaiRootProps, MiniSakai
         // 非表示タブクリック時のイベントリスナーを登録
         document.addEventListener('dismissedTabClick', this.handleDismissedTabClick);
         
-        /**
-         * -----------------------------------------------------------------
-         * Added by: GitHub Copilot
-         * Date       : 2025-05-20
-         * Changes    : 日付ピッカー用のCSSを動的に読み込み
-         * Category   : UI改善
-         * -----------------------------------------------------------------
-         */
-        // 日付ピッカー用のCSSを動的に読み込む
-        this.loadDatePickerCSS();
-        
-        getStoredSettings(this.props.hostname).then((s) => {
-            this.setState({ settings: s }, () => {
-                this.reloadEntities();
-            });
-        });
+        document.addEventListener('cs-mini-open', this.refreshTime);
+        this.clock = window.setInterval(() => {
+            if (!this.props.subset && this.barState !== this.dueState()) this.drawBar();
+            if (this.props.subset || document.getElementById("miniSakai")?.classList.contains("cs-show")) {
+                this.forceUpdate();
+            }
+        }, 60000);
+        getStoredSettings(this.props.hostname).then(settings => {
+            applyColorSettings(settings, this.props.subset);
+            this.setState({ settings }, () => this.reloadEntities());
+        }).catch(this.handleLoadError);
     }
-    
-    /**
-     * -----------------------------------------------------------------
-     * Added by: GitHub Copilot
-     * Date       : 2025-05-20
-     * Changes    : 日付ピッカー用のCSSを動的に読み込む関数を追加
-     * Category   : UI改善
-     * -----------------------------------------------------------------
-     */
-    private loadDatePickerCSS() {
-        // すでに読み込まれているかチェック
-        if (!document.querySelector('link[href*="date-picker.css"]')) {
-            const link = document.createElement('link');
-            link.rel = 'stylesheet';
-            link.type = 'text/css';
-            link.href = chrome.runtime.getURL('css/date-picker.css');
-            document.head.appendChild(link);
-        }
-    }
-    
+
     componentWillUnmount() {
         /**
          * -----------------------------------------------------------------
@@ -186,203 +130,135 @@ export class MiniSakaiRoot extends React.Component<MiniSakaiRootProps, MiniSakai
          * Category   : イベント処理
          * -----------------------------------------------------------------
          */
-        // イベントリスナーを削除
+        window.clearInterval(this.clock);
+        window.clearTimeout(this.undoTimer);
+        document.removeEventListener('cs-mini-open', this.refreshTime);
         document.removeEventListener('submittedTabClick', this.handleSubmittedTabClick);
         document.removeEventListener('dismissedTabClick', this.handleDismissedTabClick);
     }
 
-    /**
-     * -----------------------------------------------------------------
-     * Modified by: roz
-     * Date       : 2025-05-19
-     * Changes    : エンティティのロード時に提出済み・非表示課題のフィルタリングを追加
-     * Category   : 機能拡張
-     * -----------------------------------------------------------------
-     */
-    reloadEntities() {
-        const cacheOnly = this.props.subset;
-        getEntities(this.state.settings, getSakaiCourses(), cacheOnly).then((entities) => {
-            const allEntities = [...entities.assignment, ...entities.quiz, ...entities.memo];
-            
-            // すべてのエントリーを抽出
-            const allEntries = allEntities.flatMap((entity) => {
-                return entity.getEntries().map(entry => {
-                    return {
-                        entry,
-                        course: entity.getCourse()
-                    };
-                });
-            });
-            
-            // 提出済みの課題を抽出（Assignment: submitted, Quiz: hasFinished）
-            const submittedEntries = allEntries
-                .filter(item => (item.entry as any).submitted === true || (item.entry as any).hasFinished === true)
-                .map(item => item.entry);
-            
-            // 非表示の課題を抽出
-            // checkTimestampが現時刻より後であれば非表示タブに振り分け
-            const dismissedEntries = allEntries
-                .filter(item => {
-                    const checkTimestamp = (item.entry as any).checkTimestamp;
-                    if (!checkTimestamp) return false;
+    /** 開いた時は、ほかのタブや画面で変わった分を読み直す。 */
+    private refreshTime = () => {
+        this.forceUpdate();
+        if (!this.state.loading) this.reloadEntities();
+    };
 
-                    try {
-                        let checkTimeMs: number;
-                        if (typeof checkTimestamp === 'number') {
-                            // Unix timestamp (ms)
-                            checkTimeMs = checkTimestamp;
-                        } else if (typeof checkTimestamp === 'string' && checkTimestamp.includes('/')) {
-                            // レガシーフォーマット: yyyy/mm/dd/hh
-                            const parts = checkTimestamp.split('/');
-                            if (parts.length !== 4) return false;
-                            checkTimeMs = new Date(
-                                parseInt(parts[0]),
-                                parseInt(parts[1]) - 1,
-                                parseInt(parts[2]),
-                                parseInt(parts[3])
-                            ).getTime();
-                        } else {
-                            // ISO文字列またはDatepickerModal出力
-                            checkTimeMs = new Date(checkTimestamp).getTime();
-                        }
-                        if (isNaN(checkTimeMs)) return false;
-                        return checkTimeMs > Date.now();
-                    } catch (e) {
-                        logger.error("Invalid timestamp format:", e);
-                        return false;
-                    }
-                })
-                .map(item => item.entry);
-            
-            this.setState({
-                entities: allEntities,
-                filteredEntities: {
-                    submitted: submittedEntries,
-                    dismissed: dismissedEntries
-                }
-            });
+    private dueState = () => JSON.stringify(Array.from(dueByCourse(this.state.settings, this.state.entities).entries()));
+    private drawBar(): void {
+        this.barState = this.dueState();
+        resetFavoritesBar();
+        createFavoritesBar(this.state.settings, this.state.entities);
+    }
+
+    private handleLoadError = (error: unknown) => {
+        logger.error("Failed to load entities:", error);
+        this.setState({ loading: false, loadFailed: true });
+    };
+
+    /** 取り置きを使わず、いま取り直す */
+    private refresh = () => this.setState({ refreshing: true }, () => {
+        this.reloadEntities(false, true).finally(() => this.setState({ refreshing: false }));
+    });
+
+    private reloadEntities(cacheOnly = this.props.subset, force = false): Promise<void> {
+        const load = ++this.loads;
+        return getEntities(this.state.settings, getSakaiCourses(), cacheOnly, force).then(async fetched => {
+            // 通信を待つ間に、別のタブでメモや非表示の印が変わっていることがある。
+            const entities = cacheOnly ? fetched : await getEntities(this.state.settings, getSakaiCourses(), true);
+            const settings = await getStoredSettings(this.props.hostname);
+            // 取り直す間にメモの追加などがあれば、その変更と合わせて読み直す。
+            if (load !== this.loads) return cacheOnly ? undefined : this.reloadEntities(true);
             updateIsReadFlag(window.location.href, entities.assignment, this.props.hostname);
-        }).catch((err) => {
-            logger.error("Failed to load entities:", err);
-        });
-    }
-
-    /**
-     * -----------------------------------------------------------------
-     * Modified by: GitHub Copilot
-     * Date       : 2025-05-20
-     * Changes    : 日付入力をDatepickerModalを使用する形に変更
-     * Category   : UI改善
-     * -----------------------------------------------------------------
-     */
-    private onCheck(entry: EntryUnion, checked: boolean, requestDate?: boolean) {
-        const newEntry = _.cloneDeep(entry);
-        
-        // マイナスボタンをクリックした時の処理（日付ピッカーを表示）
-        if (requestDate) {
-            // 日付ピッカーモーダルを表示するための状態をセット
             this.setState({
-                datepickerModalOpen: true,
-                currentEntry: entry
+                settings,
+                entities: [...entities.assignment, ...entities.quiz, ...entities.memo],
+                loading: false,
+                loadFailed: false
             });
-            return; // モーダルでの操作が完了するまで保存せず終了
-        } else {
-            // checkTimestampを削除
-            (newEntry as any).checkTimestamp = undefined;
-            
-            newEntry.save(this.props.hostname).then(() => {
-                this.reloadEntities();
-            });
-        }
-    }
-    
-    /**
-     * -----------------------------------------------------------------
-     * Added by: GitHub Copilot
-     * Date       : 2025-05-20
-     * Changes    : 日付ピッカーモーダルでの保存処理を追加
-     * Category   : UI改善
-     * -----------------------------------------------------------------
-     */
-    private handleDatepickerSave = (dateString: string) => {
-        if (this.state.currentEntry) {
-            const newEntry = _.cloneDeep(this.state.currentEntry);
-            // 入力された日時を保存
-            (newEntry as any).checkTimestamp = dateString;
-            
-            newEntry.save(this.props.hostname).then(() => {
-                // モーダルを閉じて状態をクリア
-                this.setState({
-                    datepickerModalOpen: false,
-                    currentEntry: null
-                }, () => {
-                    this.reloadEntities();
-                });
-            });
-        }
-    }
-    
-    /**
-     * -----------------------------------------------------------------
-     * Added by: GitHub Copilot
-     * Date       : 2025-05-20
-     * Changes    : 日付ピッカーモーダルを閉じる処理を追加
-     * Category   : UI改善
-     * -----------------------------------------------------------------
-     */
-    private handleDatepickerClose = () => {
-        this.setState({
-            datepickerModalOpen: false,
-            currentEntry: null
-        });
+        }).catch(this.handleLoadError);
     }
 
-    private onMemoAdd(memo: MemoAddInfo) {
+    private async setDismissal(entry: EntryUnion, date: string | undefined) {
+        const updated = _.cloneDeep(entry);
+        updated.checkTimestamp = date;
+        await updated.save(this.props.hostname);
+    }
+
+    /** 変更を保存して一覧を読み直す。undo を渡すと「元に戻す」をしばらく出す。 */
+    private change(save: Promise<void>, undo: MiniSakaiRootState["undo"] = null) {
+        window.clearTimeout(this.undoTimer);
+        save.then(() => {
+            if (undo) this.undoTimer = window.setTimeout(() => this.setState({ undo: null }), 10000);
+            this.setState({ currentEntry: null, undo }, () => this.reloadEntities(true));
+        }).catch(this.handleLoadError);
+    }
+
+    /** 1 回押すだけで非表示にする。締切が延びても戻ってこないよう、受付終了の 1 年後までとする。 */
+    private dismiss = ({ entry }: EntryWithCourse) => {
+        const close = entry.getCloseDate();
+        const until = new Date(Math.max(Date.now(), close === MaxTimestamp ? 0 : close * 1000));
+        until.setFullYear(until.getFullYear() + 1);
+        this.change(this.setDismissal(entry, dismissalText(until)), {
+            message: i18nMessage("entry_dismissed", [entry.title]),
+            restore: () => this.setDismissal(entry, entry.checkTimestamp)
+        });
+    };
+
+    private deleteMemo = ({ entry, course }: EntryWithCourse) => {
+        const { hostname } = this.props, memo = entry as MemoEntry;
+        this.change(removeMemoEntry(hostname, memo), {
+            message: i18nMessage("memo_deleted", [memo.title]),
+            restore: () => saveNewMemoEntry(hostname, memo, course)
+        });
+    };
+
+    private snooze(entry: EntryUnion, date: Date) {
+        const message = i18nMessage("entry_snoozed", [entry.title, createDateString(date.getTime() / 1000)]);
+        this.change(this.setDismissal(entry, dismissalText(date)), { message, restore: () => this.setDismissal(entry, entry.checkTimestamp) });
+    }
+
+    private entryActions = (entry: EntryUnion): EntryActions => ({
+        left: [
+            { icon: "minus", label: i18nMessage("dismiss_entry"), run: this.dismiss },
+            { icon: "clock", label: i18nMessage("snooze_entry"), run: ({ entry }) => this.setState({ currentEntry: entry }) },
+        ],
+        right: entry instanceof MemoEntry ? { icon: "close", label: i18nMessage("delete_memo"), run: this.deleteMemo } : undefined
+    });
+
+    private hiddenActions = (): EntryActions => ({
+        left: [{ icon: "undo", label: i18nMessage("restore_entry"), run: ({ entry }) => this.change(this.setDismissal(entry, undefined)) }]
+    });
+
+    /** 保存できたら true。できなければ、書いた内容を欄に残す。 */
+    private async onMemoAdd(memo: MemoAddInfo): Promise<boolean> {
+        if (!(memo.due > Date.now() / 1000)) {
+            alert(i18nMessage("future_date_required"));
+            return false;
+        }
         const newMemo = new MemoEntry(uuidv4(), memo.content, memo.due, false);
-        saveNewMemoEntry(this.state.settings.appInfo.hostname, newMemo, memo.course).then(() => {
-            // メモ追加後にメモボックスを閉じる
-            this.setState({
-                memoBoxShown: false,
-                submittedMemoBoxShown: false,
-                dismissedMemoBoxShown: false
-            }, () => {
-                this.reloadEntities();
-            });
-        });
-    }
-
-    private onMemoDelete(entry: EntryUnion) {
-        removeMemoEntry(this.state.settings.appInfo.hostname, entry as MemoEntry).then(() => {
-            this.reloadEntities();
-        });
+        try {
+            await saveNewMemoEntry(this.state.settings.appInfo.hostname, newMemo, memo.course);
+        } catch (error) {
+            logger.error("Failed to save memo:", error);
+            alert(i18nMessage("memo_save_failed"));
+            return false;
+        }
+        this.setState({ memoBoxShown: false, submittedMemoBoxShown: false }, () => this.reloadEntities(true));
+        return true;
     }
 
     private onSettingsChange(change: SettingsChange) {
+        const [path, value] = change.type === "reset-color" ? ["color", new Settings().color] : [change.id, change.newValue];
         const newSettings = _.cloneDeep(this.state.settings);
-        if (change.type === "reset-color") {
-            const _settings = new Settings();
-            newSettings.color = _settings.color;
-            saveSettings(this.state.settings.appInfo.hostname, newSettings).then(() => {
-                this.setState({
-                    settings: newSettings
-                });
-                // 色設定をリセット後に適用
-                applyColorSettings(newSettings, this.props.subset);
-                // 時間割モーダルにも色設定を適用
-                this.applyColorsToTimetableModal(newSettings);
-            });
-            return;
-        }
-
-        _.set(newSettings, change.id, change.newValue);
-        saveSettings(this.state.settings.appInfo.hostname, newSettings).then(() => {
-            this.setState({
-                settings: newSettings
-            });
-            // 設定変更後に色設定を適用
+        _.set(newSettings, path, value);
+        saveSetting(this.props.hostname, path, value).then(() => {
+            this.setState({ settings: newSettings });
             applyColorSettings(newSettings, this.props.subset);
             // 時間割モーダルにも色設定を適用
             this.applyColorsToTimetableModal(newSettings);
+        }).catch(error => {
+            logger.error("Failed to save settings:", error);
+            alert(i18nMessage("settings_save_failed"));
         });
     }
 
@@ -397,180 +273,123 @@ export class MiniSakaiRoot extends React.Component<MiniSakaiRootProps, MiniSakai
                 const color = settings.color[colorName];
                 timetableModal.style.setProperty(`--${colorName}`, color);
             }
-            timetableModal.style.setProperty("--textColor", settings.getTextColor());
-            timetableModal.style.setProperty("--bgColor", settings.getBgColor());
-            timetableModal.style.setProperty("--dateColor", settings.getDateColor());
             logger.debug(i18nMessage('color_settings_updated'));
         }
     }
 
     componentDidUpdate(prevProps: MiniSakaiRootProps, prevState: MiniSakaiRootState) {
         if (!_.isEqual(prevState.entities, this.state.entities)) {
-            getStoredSettings(this.props.hostname).then((s) => {
-                this.setState({
-                    settings: s
-                });
-                addFavoritedCourseSites(getBaseURL()).then(() => {
-                    resetFavoritesBar();
-                    createFavoritesBar(s, this.state.entities);
-                }).catch((err) => {
-                    logger.error("Failed to add favorited course sites:", err);
-                });
+            addFavoritedCourseSites(getBaseURL()).then(() => {
+                this.drawBar();
+            }).catch((err) => {
+                logger.error("Failed to add favorited course sites:", err);
             });
         }
         if (!_.isEqual(prevState.settings, this.state.settings)) {
-            resetFavoritesBar();
-            createFavoritesBar(this.state.settings, this.state.entities);
+            this.drawBar();
             applyColorSettings(this.state.settings, this.props.subset);
         }
     }
 
     render(): React.ReactNode {
+
+        if (isOutdated()) return null; // 拡張が更新され、画像や文言を読めない
         const entryTabShown = this.state.shownTab === "assignment";
         const settingsTabShown = this.state.shownTab === "settings";
 
+        const { shownTab, entities, settings, currentEntry, loading, loadFailed, undo } = this.state;
+        const now = Date.now() / 1000;
+        // 講義を後から ID で引き直すと、課題とクイズの ID が重なったときに取り違える。
+        const selected = entryTabShown || settingsTabShown ? [] : entities.flatMap(entity => {
+            const entries: EntryUnion[] = entity.getEntries();
+            return entries
+                .filter(entry => getDaysUntil(now, entry.dueTime, entry) === shownTab &&
+                    entry.getCloseDate() > now)
+                .map(entry => ({ entry, course: entity.getCourse() }));
+        });
+        const incomplete = settings.fetchTime.assignment === null || settings.fetchTime.quiz === null;
+        const showMemo = shownTab === "submitted" ? this.state.submittedMemoBoxShown : this.state.memoBoxShown;
+
         return (
-            <MiniSakaiContext.Provider
-                value={{
-                    settings: this.state.settings
-                }}
-            >
+            <MiniSakaiContext.Provider value={{ settings }}>
                 <MiniSakaiLogo />
                 <MiniSakaiVersion />
-                {this.props.subset ? null : (
-                    <>
-                        <MiniSakaiClose onClose={() => toggleMiniSakai()} />
-                        <MiniSakaiTabs
-                            onAssignment={() =>
-                                this.setState({ shownTab: "assignment" })
-                            }
-                            onSubmitted={() =>
-                                this.setState({ shownTab: "submitted" })
-                            }
-                            onDismissed={() =>
-                                this.setState({ shownTab: "dismissed" })
-                            }
-                            onSettings={() =>
-                                this.setState({ shownTab: "settings" })
-                            }
-                            selection={this.state.shownTab}
-                        />
-                        {this.state.shownTab === "assignment" && (
-                            <>
-                                <MiniSakaiAssignmentTime />
-                                <MiniSakaiQuizTime />
-                            </>
-                        )}
-                    </>
+                {!this.props.subset && <MiniSakaiClose onClose={() => toggleMiniSakai()} />}
+                {!this.props.subset && (
+                    <MiniSakaiTabs
+                        onAssignment={() => this.setState({ shownTab: "assignment" })}
+                        onSubmitted={this.handleSubmittedTabClick}
+                        onDismissed={this.handleDismissedTabClick}
+                        onSettings={() => this.setState({ shownTab: "settings" })}
+                        selection={shownTab}
+                    />
                 )}
-                {entryTabShown ? (
-                    <>
-                        <button
-                            id='cs-add-memo-btn'
-                            onClick={() => this.setState((state) => ({ memoBoxShown: !state.memoBoxShown }))}
-                        >
-                            +
-                        </button>
+                <div className="cs-panel-content">
+                    {!settingsTabShown && !loading && (loadFailed || incomplete) && (
+                        <p className="cs-refresh-error" role="status">{i18nMessage(loadFailed ? "load_failed" : "refresh_failed")}</p>
+                    )}
+                    {loading && !settingsTabShown && <p role="status" className="cs-empty-message">{i18nMessage("loading_entries")}</p>}
+                    {!this.props.subset && !settingsTabShown && (
+                        <div className="cs-panel-tools">
+                        {(entryTabShown || shownTab === "submitted") && (
+                            <button type="button" id="cs-add-memo-btn" aria-expanded={showMemo}
+                                aria-label={i18nMessage("todo_box_add")} title={i18nMessage("todo_box_add")}
+                                onClick={() => shownTab === "submitted"
+                                    ? this.setState({ submittedMemoBoxShown: !showMemo })
+                                    : this.setState({ memoBoxShown: !showMemo })}>
+                                +
+                            </button>
+                        )}
+                            <MiniSakaiRefresh busy={loading || this.state.refreshing} onRefresh={this.refresh} />
+                        </div>
+                    )}
+                    {entryTabShown && !loading && (
                         <EntryTab
                             showMemoBox={this.state.memoBoxShown}
                             isSubset={this.props.subset}
+                            showEmpty={!loadFailed && !incomplete}
                             entities={this.state.entities}
                             settings={this.state.settings}
-                            onCheck={this.onCheck}
+                            actions={this.entryActions}
                             onMemoAdd={this.onMemoAdd}
-                            onDelete={this.onMemoDelete}
                         />
-                    </>
-                ) : null}
-                {settingsTabShown ? (
-                    <SettingsTab settings={this.state.settings} onSettingsChange={this.onSettingsChange} />
-                ) : null}
-                
-                {/**
-                 * -----------------------------------------------------------------
-                 * Modified by: roz
-                 * Date       : 2025-05-19
-                 * Changes    : 提出済みタブと非表示タブの表示コンテンツを追加
-                 * Category   : UI拡張
-                 * -----------------------------------------------------------------
-                 */}
-                {this.state.shownTab === "submitted" ? (
-                    <>
-                        <button
-                            id='cs-add-memo-btn'
-                            onClick={() => this.setState((state) => ({ submittedMemoBoxShown: !state.submittedMemoBoxShown }))}
-                        >
-                            +
-                        </button>
-                        {this.state.filteredEntities.submitted.length > 0 ? (
+                    )}
+                    {settingsTabShown ? (
+                        <SettingsTab settings={this.state.settings} onSettingsChange={this.onSettingsChange} />
+                    ) : null}
+
+                    {shownTab === "submitted" && !loading && (
+                        <>
                             <SubmittedEntryList
-                                entriesWithCourse={this.state.filteredEntities.submitted.map(entry => {
-                                    const entityWithCourse = this.state.entities.find(entity =>
-                                        entity.entries.some(e => e.id === entry.id)
-                                    );
-                                    return {
-                                        entry: entry,
-                                        course: entityWithCourse ? entityWithCourse.getCourse() : { id: "", name: "Unknown", link: "" }
-                                    };
-                                })}
+                                entriesWithCourse={selected}
                                 isSubset={this.props.subset}
-                                hostname={this.state.settings.appInfo.hostname}
                                 showMemoBox={this.state.submittedMemoBoxShown}
                                 onMemoAdd={this.onMemoAdd}
-                                onToggleMemoBox={(show) => {
-                                    this.setState({ submittedMemoBoxShown: show });
-                                }}
+                                onToggleMemoBox={show => this.setState({ submittedMemoBoxShown: show })}
                             />
-                        ) : (
-                            <div className="cs-tab-content-panel">
-                                <div className="cs-empty-message">提出済みの課題はありません</div>
-                            </div>
-                        )}
-                    </>
-                ) : null}
-                {this.state.shownTab === "dismissed" ? (
-                    <>
-                        {this.state.filteredEntities.dismissed.length > 0 ? (
-                            <DismissedEntryList
-                                entriesWithCourse={this.state.filteredEntities.dismissed.map(entry => {
-                                    const entityWithCourse = this.state.entities.find(entity =>
-                                        entity.entries.some(e => e.id === entry.id)
-                                    );
-                                    return {
-                                        entry: entry,
-                                        course: entityWithCourse ? entityWithCourse.getCourse() : { id: "", name: "Unknown", link: "" }
-                                    };
-                                })}
-                                isSubset={this.props.subset}
-                                hostname={this.state.settings.appInfo.hostname}
-                                showMemoBox={this.state.dismissedMemoBoxShown}
-                                onMemoAdd={this.onMemoAdd}
-                                onEntryClick={(entry) => {
-                                    this.setState({ selectedDismissedEntry: entry }, () => {
-                                        this.onCheck(entry, false);
-                                    });
-                                }}
-                                onToggleMemoBox={(show) => {
-                                    this.setState({ dismissedMemoBoxShown: show });
-                                }}
-                            />
-                        ) : (
-                            <div className="cs-tab-content-panel">
-                                <div className="cs-empty-message">非表示に設定した課題はありません</div>
-                            </div>
-                        )}
-                    </>
-                ) : null}
-                
-                {/* 日付ピッカーモーダル */}
-                <DatepickerModal
-                    isOpen={this.state.datepickerModalOpen}
-                    onClose={this.handleDatepickerClose}
-                    onSave={this.handleDatepickerSave}
-                    initialDate={this.state.currentEntry ?
-                        (this.state.currentEntry as any).checkTimestamp : undefined}
-                    overlayFullScreen={this.state.settings.miniSakaiOption.overlayFullScreen}
-                />
+                            {!selected.length && !loadFailed && !incomplete &&
+                                <div className="cs-tab-content-panel"><div className="cs-empty-message">{i18nMessage("no_submissions")}</div></div>}
+                        </>
+                    )}
+                    {shownTab === "dismissed" && !loading && (
+                        <EntryCourses rows={selected} tone={dueTone} isSubset={this.props.subset} actions={this.hiddenActions} />
+                    )}
+                    {shownTab === "dismissed" && !loading && !selected.length && !loadFailed && !incomplete &&
+                        <div className="cs-tab-content-panel"><div className="cs-empty-message">{i18nMessage("no_hidden")}</div></div>}
+                </div>
+                {undo && (
+                    <div className="cs-undo" role="status">
+                        <span>{undo.message}</span>
+                        <button type="button" onClick={() => this.change(undo.restore())}>{i18nMessage("undo")}</button>
+                    </div>
+                )}
+                {currentEntry && <DatepickerModal
+                    onClose={() => this.setState({ currentEntry: null })}
+                    due={currentEntry.dueTime}
+                    onSave={date => this.snooze(currentEntry, date)}
+                    overlayFullScreen={settings.miniSakaiOption.overlayFullScreen}
+                    dark={settings.appInfo.useDarkTheme}
+                />}
             </MiniSakaiContext.Provider>
         );
     }
@@ -578,7 +397,7 @@ export class MiniSakaiRoot extends React.Component<MiniSakaiRootProps, MiniSakai
 
 function MiniSakaiLogo() {
     const src = chrome.runtime.getURL("img/logo.png");
-    return <img className='cs-minisakai-logo' alt='logo' src={src} />;
+    return <img className='cs-minisakai-logo' alt='Comfortable NU' src={src} />;
 }
 
 function MiniSakaiVersion() {
@@ -616,11 +435,8 @@ function MiniSakaiTabs(props: {
     return (
         <div className="cs-tab-bar">
             {tabs.map(tab => (
-                <label
-                    key={tab.key}
-                    className={props.selection === tab.key ? "cs-tab-active" : ""}
-                    onClick={tab.onClick}
-                >
+                <label key={tab.key} className={props.selection === tab.key ? "cs-tab-active" : ""}>
+                    <input type="radio" name="cs-tab" checked={props.selection === tab.key} onChange={tab.onClick} />
                     {tab.label}
                 </label>
             ))}
@@ -628,25 +444,17 @@ function MiniSakaiTabs(props: {
     );
 }
 
-function MiniSakaiTimeBox(props: { clazz: string; title: string; time: string }) {
+/** 取得した時刻と、いま取り直すボタン。課題と小テストで違う時は、古い方を見せる。 */
+function MiniSakaiRefresh(props: { busy: boolean; onRefresh: () => void }) {
+    const { assignment, quiz } = useContext(MiniSakaiContext).settings.fetchTime;
+    const detail = `${i18nMessage("assignment_acquisition_date")}${formatTimestamp(assignment)}\n${i18nMessage("testquiz_acquisition_date")}${formatTimestamp(quiz)}`;
+    const label = i18nMessage("refresh");
+    const at = assignment == null || quiz == null ? "---" : createDateString(Math.min(assignment, quiz));
     return (
-        <div className={props.clazz}>
-            <p className='cs-assignment-time-text'>{props.title}</p>
-            <p className='cs-assignment-time-text'>{props.time}</p>
+        <div className="cs-refresh">
+            <span title={detail}>{props.busy ? i18nMessage("loading_entries") : `${i18nMessage("acquired_at")} ${at}`}</span>
+            <button type="button" className="cs-refresh-btn" aria-label={label} title={label} disabled={props.busy}
+                onClick={props.onRefresh} dangerouslySetInnerHTML={{ __html: icon("refresh") }} />
         </div>
     );
-}
-
-function MiniSakaiAssignmentTime() {
-    const ctx = useContext(MiniSakaiContext);
-    const title = useTranslation("assignment_acquisition_date");
-    const time = formatTimestamp(ctx.settings.fetchTime.assignment);
-    return <MiniSakaiTimeBox clazz='cs-assignment-time' title={title} time={time} />;
-}
-
-function MiniSakaiQuizTime() {
-    const ctx = useContext(MiniSakaiContext);
-    const title = useTranslation("testquiz_acquisition_date");
-    const time = formatTimestamp(ctx.settings.fetchTime.quiz);
-    return <MiniSakaiTimeBox clazz='cs-quiz-time' title={title} time={time} />;
 }

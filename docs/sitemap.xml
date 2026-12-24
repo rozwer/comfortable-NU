@@ -1,33 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-    <url>
-        <loc>https://kyoto-u.github.io/comfortable-sakai/</loc>
-        <lastmod>2025-06-04</lastmod>
-        <changefreq>monthly</changefreq>
-        <priority>1.0</priority>
-    </url>
-    <url>
-        <loc>https://kyoto-u.github.io/comfortable-sakai/index.html</loc>
-        <lastmod>2025-06-04</lastmod>
-        <changefreq>monthly</changefreq>
-        <priority>1.0</priority>
-    </url>
-    <url>
-        <loc>https://kyoto-u.github.io/comfortable-sakai/privacy.html</loc>
-        <lastmod>2025-06-04</lastmod>
-        <changefreq>yearly</changefreq>
-        <priority>0.8</priority>
-    </url>
-    <url>
-        <loc>https://kyoto-u.github.io/comfortable-sakai/terms.html</loc>
-        <lastmod>2025-06-04</lastmod>
-        <changefreq>yearly</changefreq>
-        <priority>0.8</priority>
-    </url>
-    <url>
-        <loc>https://kyoto-u.github.io/comfortable-sakai/contact.html</loc>
-        <lastmod>2025-06-04</lastmod>
-        <changefreq>monthly</changefreq>
-        <priority>0.7</priority>
-    </url>
+    <url><loc>https://rozwer.github.io/comfortable-NU/</loc></url>
+    <url><loc>https://rozwer.github.io/comfortable-NU/privacy.html</loc></url>
+    <url><loc>https://rozwer.github.io/comfortable-NU/terms.html</loc></url>
+    <url><loc>https://rozwer.github.io/comfortable-NU/contact.html</loc></url>
 </urlset>

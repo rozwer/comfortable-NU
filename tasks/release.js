@@ -17,38 +17,13 @@ const version = packageJSON.version;
  * Category   : リリース設定
  * -----------------------------------------------------------------
  */
+fs.mkdirSync("./dist/release", { recursive: true });
 const output = fs.createWriteStream(`./dist/release/comfortable-NU-${browser}-v${version}.zip`);
 const archive = archiver("zip", {
     zlib: { level: 9 }
 });
 
-fs.mkdir("./dist/release", { recursive: true }, (err) => {
-    if (err) throw err;
-});
-
 archive.pipe(output);
 
-switch (browser) {
-    case "chrome":
-        /**
-         * -----------------------------------------------------------------
-         * Modified by: roz
-         * Date       : 2025-05-28
-         * Changes    : Chromeリリース用ディレクトリ名をcomfortable-sakaiからcomfortable-NUに変更
-         * Category   : リリース設定
-         * -----------------------------------------------------------------
-         */
-        archive.directory(`./dist/source/${browser}`, `comfortable-NU-v${version}`);
-        break;
-    case "firefox":
-        archive.directory(`./dist/source/${browser}`, ``);
-        break;
-    case "edge":
-        archive.directory(`./dist/source/${browser}`, `comfortable-NU-v${version}`);
-        break;
-    case "safari":
-        archive.directory(`./dist/source/${browser}`, `comfortable-NU-v${version}`);
-        break;
-}
-
+archive.directory(`./dist/source/${browser}`, "");
 archive.finalize();

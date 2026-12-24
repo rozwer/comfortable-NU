@@ -31,6 +31,7 @@ export const toggleMiniSakai = (): void => {
         // Display miniSakai
         miniSakai.classList.remove("cs-hide");
         miniSakai.classList.add("cs-show");
+        document.dispatchEvent(new Event("cs-mini-open"));
         const cover = document.createElement("div");
         cover.id = "cs-cover";
         document.getElementsByTagName("body")[0].appendChild(cover);
@@ -38,6 +39,11 @@ export const toggleMiniSakai = (): void => {
     }
     toggle = !toggle;
 };
+
+document.addEventListener("keydown", event => {
+    // 上に開いている日付の画面などは、そちらを先に閉じる。
+    if (event.key === "Escape" && toggle && !event.defaultPrevented && !document.querySelector(".cs-datepicker-overlay, .cs-tact-overlay, .cs-sync-modal")) toggleMiniSakai();
+});
 
 export const miniSakai = document.createElement("div");
 miniSakai.id = "miniSakai";
@@ -139,9 +145,26 @@ export function addMiniSakaiBtn(): void {
 export function createMiniSakai(hostname: string) {
     const parent = document.getElementsByClassName("Mrphs-mainHeader")[0];
     const ref = document.getElementsByClassName("Mrphs-sites-nav")[0];
-    parent?.insertBefore(miniSakai, ref);
+    (parent || document.body).insertBefore(miniSakai, ref?.parentElement === parent ? ref : null);
     const root = createRoot(miniSakai);
     root.render(<MiniSakaiRoot subset={false} hostname={hostname} />);
+}
+
+/** TACT に入っている公式のダークテーマを、このブラウザの中だけで切り替える。TACT 側で選ばれているダークには触らない。 */
+function darkenTact(on: boolean): void {
+    const root = document.documentElement;
+    if (on && !root.classList.contains("sakaiUserTheme-dark")) {
+        root.classList.add("sakaiUserTheme-dark");
+        root.dataset.cnuTactDark = "";
+    } else if (!on && "cnuTactDark" in root.dataset) {
+        root.classList.remove("sakaiUserTheme-dark");
+        delete root.dataset.cnuTactDark;
+    }
+    try {
+        // 次のページを開いた瞬間から効かせる（public/js/theme.js が読む）
+        if ("cnuTactDark" in root.dataset) localStorage.setItem("cnu-tact-dark", "1");
+        else localStorage.removeItem("cnu-tact-dark");
+    } catch { /* 保存できなくても、本体の読み込み後に効く */ }
 }
 
 /**
@@ -152,16 +175,20 @@ export function createMiniSakai(hostname: string) {
 export const applyColorSettings = (settings: Settings, isSubSakai: boolean): void => {
     let bodyStyles: HTMLElement;
     if (!isSubSakai) {
-        bodyStyles = document.querySelector(".Mrphs-mainHeader") as HTMLElement;
+        bodyStyles = document.querySelector<HTMLElement>(".Mrphs-mainHeader") || miniSakai;
     } else {
         bodyStyles = document.querySelector("#subSakai") as HTMLElement;
     }
+    if (!bodyStyles) return;
+    const panel = isSubSakai ? bodyStyles : miniSakai;
+    const theme = settings.appInfo.useDarkTheme ? "dark" : "light";
+    panel.dataset.csTheme = theme;
+    // エクスプローラーや時間割など、TACT に重ねて開く画面も同じ配色にする（対象は comfortable-nu.css）。
+    document.documentElement.dataset.cnuTheme = theme;
+    if (!isSubSakai) darkenTact(settings.appInfo.useDarkTheme && settings.appInfo.darkTact);
     for (const colorName of Object.getOwnPropertyNames(settings.color)) {
         // @ts-ignore
         const color = settings.color[colorName];
         bodyStyles.style.setProperty(`--${colorName}`, color);
     }
-    bodyStyles.style.setProperty("--textColor", settings.getTextColor());
-    bodyStyles.style.setProperty("--bgColor", settings.getBgColor());
-    bodyStyles.style.setProperty("--dateColor", settings.getDateColor());
 };

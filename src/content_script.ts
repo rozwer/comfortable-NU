@@ -1,22 +1,43 @@
-import { saveHostName, setStorageDirect } from "./features/storage";
+import { currentUser, isAway, saveHostName, setStorageDirect } from "./features/storage";
 import { createLogger } from "./utils/logger";
+import { icon } from "./features/shared/icons";
 import { createMiniSakai, addMiniSakaiBtn } from "./minisakai";
-import { isLoggedIn, miniSakaiReady } from "./utils";
+import { getScripts, isLoggedIn, miniSakaiReady } from "./utils";
+import { readUserId, useAccount, watchUpdate } from "./features/account";
 import { isTactPortal, initializeTactFeatures } from "./features/tact/index";
+import { collectDeadlines, loadKinds, oneAtATime } from "./features/calendar/collect";
+import { describeResult } from "./features/calendar/describe";
 import { fetchCourse } from "./features/api/fetch";
-import { getAssignments } from "./features/entity/assignment/getAssignment";
-import { getQuizzes } from "./features/entity/quiz/getQuiz";
-import { getFetchTime, shouldUseCache } from "./utils";
-import { Settings } from "./features/setting/types";
-import { EntryProtocol, EntityProtocol } from "./features/entity/type";
 import { checkNewFiles } from "./features/newFileDetection";
+import { showNewFileBadges } from "./components/favoritesBar";
+import { cleanCache } from "./features/cache";
+import { countNew } from "./features/tact/announcements";
+import { syncAnnouncementPage } from "./features/tact/announcement-page";
+import { showToolCount } from "./features/tact/tool-count";
+import { NUSS_PORT, serveNuss } from "./features/shared/nuss";
 
 const logger = createLogger("content_script");
+
+// NUSS のタブでは、background から頼まれた資料をこのページのログイン状態で取得する。
+if (window.location.hostname === "nuss.nagoya-u.ac.jp") {
+    chrome.runtime.onConnect.addListener((port) => {
+        if (port.name === NUSS_PORT) serveNuss(port);
+    });
+}
 
 /**
  * Creates miniSakai.
  */
 async function main() {
+    watchUpdate();
+    const user = isTactPortal() ? readUserId(getScripts()) : undefined;
+    try {
+        if (user) await useAccount(user);
+    } catch (error) {
+        // 分けられないまま動かすと、前の人の内容が見えてしまう。
+        logger.error("保存内容を利用者ごとに分けられませんでした", error);
+        return;
+    }
     if (isLoggedIn()) {
         addMiniSakaiBtn();
         const hostname = window.location.hostname;
@@ -65,24 +86,15 @@ function initTactFeatures() {
 function setupAutoSyncCheck() {
     // バックグラウンドからの同期リクエストのリスナーを追加
     chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
-        if (request.action === "getSakaiDataForSync") {
-            logger.debug("バックグラウンドからデータ取得リクエストを受信しました");
-            // データを取得して返す
-            getSakaiDataForSync()
-                .then((data) => {
-                    sendResponse({ success: true, data });
-                })
-                .catch((error) => {
-                    sendResponse({ success: false, error: String(error) });
-                });
-            return true; // 非同期レスポンスを示す
+        if (isAway()) {
+            sendResponse({ success: false }); // 今の利用者のタブに回してもらう
+        } else if (request.action === "autoSync") {
+            sendResponse({ success: true });
+            void autoSync();
         } else if (request.action === "checkNewFiles") {
             // バックグラウンドからの新着ファイルチェック要求
             logger.debug("バックグラウンドから新着ファイルチェックリクエストを受信しました");
-            const hostname = window.location.hostname;
-            const courses = fetchCourse();
-            const courseIds = courses.map((c: any) => c.id as string).filter(Boolean);
-            checkNewFiles(hostname, courseIds)
+            updateNewFiles()
                 .then(() => {
                     sendResponse({ success: true });
                 })
@@ -91,185 +103,68 @@ function setupAutoSyncCheck() {
                     sendResponse({ success: false, error: String(error) });
                 });
             return true; // 非同期レスポンスを示す
-        } else if (request.action === "syncCompleted") {
-            const totalEvents = (request.result.assignments || 0) + (request.result.quizzes || 0);
-            logger.debug(`同期完了通知: 課題${request.result.assignments}件、クイズ${request.result.quizzes}件`);
-            // 実際にイベントが作成された場合のみ最終同期時刻を更新
-            if (totalEvents > 0) {
-                setStorageDirect({ lastSyncTime: Date.now() }).catch((err) => {
-                    logger.error("Failed to update lastSyncTime:", err);
-                });
-            }
-            // 同期完了のUI通知を表示
-            showSyncNotification(request.result);
         }
         return false;
     });
 
     // 初期同期チェック
-    setTimeout(checkAndSyncIfNeeded, 5000);
-}
-
-// 自動同期の条件をチェックし、必要なら同期を実行
-async function checkAndSyncIfNeeded() {
-    // Backgroundに自動同期の条件を確認
-    chrome.runtime.sendMessage({ action: "checkAutoSync" }, async (response) => {
-        if (chrome.runtime.lastError) {
-            logger.error("自動同期チェックエラー:", chrome.runtime.lastError);
-            return;
-        }
-
-        // 同期条件を満たしていれば実行
-        if (response && response.success && response.shouldSync) {
-            logger.debug("自動同期条件を満たしました - 同期を開始します");
-            await performAutoSync();
-        }
-    });
-}
-
-// 自動同期を実行（バックグラウンドに委任してトークン取得を含む完全な同期を行う）
-async function performAutoSync() {
-    try {
-        const result = await new Promise<any>((resolve, reject) => {
-            chrome.runtime.sendMessage({ action: "performCalendarSync" }, (response) => {
-                if (chrome.runtime.lastError) {
-                    reject(chrome.runtime.lastError);
-                    return;
-                }
-                if (!response) {
-                    reject(new Error("No response from background script"));
-                    return;
-                }
-                resolve(response);
-            });
-        });
-
-        if (result.error) {
-            logger.debug(`自動同期スキップ: ${result.error}`);
-            return;
-        }
-
-        const totalEvents = (result.assignments?.length || 0) + (result.quizzes?.length || 0);
-        logger.debug(`自動同期完了: ${totalEvents}件作成`);
-    } catch (error) {
-        logger.error("自動同期に失敗:", error);
-    }
-}
-
-interface SyncData {
-    assignments: EntryProtocol[];
-    quizzes: EntryProtocol[];
-}
-
-// Sakai LMSからの課題・クイズデータを同期のために取得
-async function getSakaiDataForSync(): Promise<SyncData> {
-    const hostname = window.location.hostname;
-    const courses = fetchCourse();
-    const settings = new Settings();
-    const fetchTime = await getFetchTime(hostname);
-    const now = Math.floor(Date.now() / 1000);
-    // キャッシュ利用判定
-    const useAssignmentCache = shouldUseCache(fetchTime.assignment, now, settings.cacheInterval.assignment);
-    const useQuizCache = shouldUseCache(fetchTime.quiz, now, settings.cacheInterval.quiz);
-    const assignments = await getAssignments(hostname, courses, useAssignmentCache);
-    const quizzes = await getQuizzes(hostname, courses, useQuizCache);
-    // 締切が今より前のものは除外
-    // エントリにコース情報を付与してフラット化
-    const totalAssignmentEntries = assignments.flatMap((assignment: EntityProtocol) =>
-        assignment.entries
-            .filter((e: EntryProtocol) => e.dueTime > now)
-            .map((e: any) => ({ ...e, courseName: assignment.course.name, context: assignment.course.id }))
-    );
-    const totalQuizEntries = quizzes.flatMap((quiz: EntityProtocol) =>
-        quiz.entries
-            .filter((e: EntryProtocol) => e.dueTime > now)
-            .map((e: any) => ({ ...e, courseName: quiz.course.name, context: quiz.course.id }))
-    );
-    return {
-        assignments: totalAssignmentEntries,
-        quizzes: totalQuizEntries,
-    };
-}
-
-// UI通知を表示する関数
-function showSyncNotification(result: { assignments: number; quizzes: number; errors?: number }) {
-    // 通知要素が既に存在する場合は削除
-    const existingNotification = document.getElementById("cs-sync-notification");
-    if (existingNotification) {
-        existingNotification.remove();
-    }
-
-    // 通知エレメントを作成
-    const notification = document.createElement("div");
-    notification.id = "cs-sync-notification";
-    notification.className = "cs-sync-notification";
-
-    // 結果に応じたスタイルとメッセージを設定
-    const hasErrors = result.errors && result.errors > 0;
-    const totalEvents = result.assignments + result.quizzes;
-
-    let icon: string;
-    let title: string;
-    let body: string;
-
-    if (hasErrors) {
-        notification.classList.add("cs-sync-error");
-        icon = "\u26A0\uFE0F";
-        title = "\u30AB\u30EC\u30F3\u30C0\u30FC\u540C\u671F\u306E\u8B66\u544A";
-        body = `${totalEvents}\u4EF6\u306E\u30A4\u30D9\u30F3\u30C8\u3092\u540C\u671F\u3057\u307E\u3057\u305F\u3002${result.errors}\u4EF6\u306E\u30A8\u30E9\u30FC\u304C\u767A\u751F\u3057\u307E\u3057\u305F\u3002`;
-    } else if (totalEvents > 0) {
-        notification.classList.add("cs-sync-success");
-        icon = "\u2705";
-        title = "\u30AB\u30EC\u30F3\u30C0\u30FC\u540C\u671F\u5B8C\u4E86";
-        body = `${result.assignments}\u4EF6\u306E\u8AB2\u984C\u3068${result.quizzes}\u4EF6\u306E\u30AF\u30A4\u30BA\u3092\u30AB\u30EC\u30F3\u30C0\u30FC\u306B\u8FFD\u52A0\u3057\u307E\u3057\u305F`;
-    } else {
-        notification.classList.add("cs-sync-info");
-        icon = "\u2139\uFE0F";
-        title = "\u30AB\u30EC\u30F3\u30C0\u30FC\u540C\u671F\u60C5\u5831";
-        body =
-            "\u540C\u671F\u3059\u3079\u304D\u65B0\u3057\u3044\u30A4\u30D9\u30F3\u30C8\u306F\u3042\u308A\u307E\u305B\u3093\u3067\u3057\u305F";
-    }
-
-    const header = document.createElement("div");
-    header.className = "cs-sync-notification-header";
-    const iconSpan = document.createElement("span");
-    iconSpan.className = "cs-sync-icon";
-    iconSpan.textContent = icon;
-    const titleSpan = document.createElement("span");
-    titleSpan.textContent = title;
-    const closeBtn = document.createElement("button");
-    closeBtn.className = "cs-sync-close-btn";
-    closeBtn.textContent = "\u00D7";
-    header.appendChild(iconSpan);
-    header.appendChild(titleSpan);
-    header.appendChild(closeBtn);
-
-    const bodyDiv = document.createElement("div");
-    bodyDiv.className = "cs-sync-notification-body";
-    bodyDiv.textContent = body;
-
-    notification.appendChild(header);
-    notification.appendChild(bodyDiv);
-
-    // 通知を表示
-    document.body.appendChild(notification);
-
-    // 閉じるボタンのイベントリスナー
-    closeBtn.addEventListener("click", () => {
-        notification.remove();
-    });
-
-    // 自動消滅タイマー（8秒後）
+    syncAnnouncementPage();
+    setTimeout(() => void autoSync(), 5000);
+    // 課題の読み込みを先に済ませてから、新しい資料を調べる
     setTimeout(() => {
-        if (notification.parentNode) {
-            notification.classList.add("cs-sync-notification-fade");
-            setTimeout(() => {
-                if (notification.parentNode) {
-                    notification.remove();
-                }
-            }, 500);
-        }
-    }, 8000);
+        cleanCache().catch((error) => logger.warn("取り置きを整理できませんでした", error));
+        updateNewFiles().catch((error) => logger.warn("新着ファイルを確認できませんでした", error));
+    }, 3000);
+}
+
+async function updateNewFiles() {
+    if (isAway()) return;
+    const hostname = window.location.hostname;
+    await checkNewFiles(hostname, fetchCourse().map((course) => course.id));
+    await showNewFileBadges(hostname);
+    showToolCount(await countNew());
+}
+
+const ask = (message: object) => chrome.runtime.sendMessage(message) as unknown as Promise<any>;
+
+/** 前の同期から決めた時間がたっていれば、カレンダーに入れる。変わったことがあった時だけ知らせる。 */
+const autoSync = () => oneAtATime(async (): Promise<void> => {
+    if (isAway()) return;
+    try {
+        const { shouldSync } = await ask({ action: "checkAutoSync" });
+        if (!shouldSync) return;
+        const { result, error, login } = await ask({ action: "calendarSync", user: currentUser(), collected: await collectDeadlines(await loadKinds()) });
+        if (login) return await warnOnce(`カレンダーに同期できません。${error}`);
+        await chrome.storage.local.remove(WARNED);
+        if (!result) return logger.warn("カレンダーに同期できませんでした", error);
+        const text = describeResult(result);
+        if (result.added || result.changed || result.removed) showSyncNotification(text);
+    } catch (error) {
+        logger.warn("カレンダーに同期できませんでした", error);
+    }
+});
+
+const WARNED = "calendarLoginWarned";
+/** ログイン切れは、直るまでに 1 度だけ知らせる。 */
+async function warnOnce(text: string): Promise<void> {
+    if ((await chrome.storage.local.get(WARNED))[WARNED]) return;
+    await setStorageDirect({ [WARNED]: true });
+    showSyncNotification(text);
+}
+
+function showSyncNotification(text: string): void {
+    document.querySelector(".cs-sync-toast")?.remove();
+    const toast = document.createElement("div");
+    toast.className = "cs-sync-toast";
+    toast.setAttribute("role", "status");
+    const close = document.createElement("button");
+    close.type = "button";
+    close.innerHTML = icon("close");
+    close.setAttribute("aria-label", "閉じる");
+    close.addEventListener("click", () => toast.remove());
+    toast.append(text, close);
+    document.body.append(toast);
+    setTimeout(() => toast.remove(), 8000);
 }
 
 main();

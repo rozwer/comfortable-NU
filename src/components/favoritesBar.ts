@@ -21,9 +21,6 @@ import { getNewFileFlags, NewFileFlags } from "../features/newFileDetection";
  * Category   : 機能拡張
  * -----------------------------------------------------------------
  */
-// コース色情報を共有するためのグローバル変数
-export let courseColorInfo = "";
-
 /**
  * -----------------------------------------------------------------
  * Modified by: roz
@@ -43,36 +40,8 @@ const dueCategoryClassMap: { [key in DueCategory]: string } = {
     dismissed: "cs-tab-default",
 };
 
-/**
- * -----------------------------------------------------------------
- * Modified by: roz
- * Date       : 2025-05-28
- * Changes    : 色のクラス名から人間が読みやすい色の名前に変換する関数を追加
- * Category   : 機能拡張
- * -----------------------------------------------------------------
- */
-/**
- * 色のクラス名から人間が読みやすい色の名前に変換する
- */
-const getColorName = (colorClass: string): string => {
-    switch (colorClass) {
-        case "cs-tab-danger":
-            return "赤 (24時間以内の締切)";
-        case "cs-tab-warning":
-            return "黄 (5日以内の締切)";
-        case "cs-tab-success":
-            return "緑 (14日以内の締切)";
-        case "cs-tab-other":
-            return "青 (14日超の締切)";
-        case "cs-tab-default":
-            return "デフォルト (締切切れ/公開前/提出済み/非表示)";
-        default:
-            return "色なし";
-    }
-};
-
 type CourseMap = Map<string, { entries: EntryProtocol[]; isRead: boolean }>;
-type DueMap = Map<string, { due: DueCategory; isRead: boolean }>;
+export type DueMap = Map<string, { due: DueCategory; isRead: boolean }>;
 
 const createCourseMap = (entities: EntityProtocol[]): CourseMap => {
     const courseMap = new Map<string, { entries: EntryProtocol[]; isRead: boolean }>();
@@ -96,8 +65,12 @@ const createCourseMap = (entities: EntityProtocol[]): CourseMap => {
  * Category   : ロジック拡張
  * -----------------------------------------------------------------
  */
+/** 講義 ID ごとに、いちばん近い締切の区分を決める。時間割の色にも使う。 */
+export const dueByCourse = (settings: Settings, entities: EntityProtocol[]): DueMap => createDueMap(settings, createCourseMap(entities));
+
 const createDueMap = (settings: Settings, courseMap: CourseMap): DueMap => {
     const dueMap = new Map<string, { due: DueCategory; isRead: boolean }>();
+    const now = Date.now() / 1000;
     for (const [courseID, entries] of courseMap.entries()) {
         if (entries.entries.length === 0) continue;
 
@@ -117,41 +90,11 @@ const createDueMap = (settings: Settings, courseMap: CourseMap): DueMap => {
         let isRead = true;
 
         for (const entry of entries.entries) {
-            // 完了済みかどうかはcheckTimestampで判断
-            const checkTimestamp = (entry as any).checkTimestamp;
-            if (checkTimestamp) {
-                // yyyy/mm/dd/hh形式のタイムスタンプをパースして現在時刻と比較
-                const parts = checkTimestamp.split("/");
-                if (parts.length === 4) {
-                    const checkDate = new Date(
-                        parseInt(parts[0]), // 年
-                        parseInt(parts[1]) - 1, // 月（0-11）
-                        parseInt(parts[2]), // 日
-                        parseInt(parts[3]) // 時間
-                    );
-                    // チェック時刻が現在時刻よりも後であれば処理をスキップ
-                    if (checkDate.getTime() / 1000 > settings.appInfo.currentTime) continue;
-                }
-            }
-            // 提出済みのエントリは考慮しない
-            if ((entry as any).submitted === true) continue;
-
-            // エントリの締め切り時間を取得
-            const entryDueTime = entry.getTimestamp(
-                settings.appInfo.currentTime,
-                settings.miniSakaiOption.showLateAcceptedEntry
-            );
+            const entryDueTime = entry.getTimestamp(now, settings.miniSakaiOption.showLateAcceptedEntry);
             if (entryDueTime === MaxTimestamp) continue;
-
-            // 追加情報を取得
-            const entryInfo = {
-                openTimeString: (entry as any).openTimeString,
-                submitted: (entry as any).submitted,
-                hasFinished: entry.hasFinished,
-            };
-
-            // このエントリのカテゴリを計算
-            const entryCategory = getDaysUntil(settings.appInfo.currentTime, entryDueTime, entryInfo);
+            const entryCategory = getDaysUntil(now, entryDueTime, entry);
+            if (entryCategory === "submitted" || entryCategory === "dismissed" ||
+                entryCategory === "duePassed" || entryCategory === "notPublished") continue;
 
             // 既存のカテゴリより優先度が高ければ更新
             if (categoryPriority[entryCategory] > categoryPriority[highestPriorityCategory]) {
@@ -170,6 +113,17 @@ const createDueMap = (settings: Settings, courseMap: CourseMap): DueMap => {
     return dueMap;
 };
 
+/** 新しい資料がある講義のタブに印を付け、無い講義からは外す。 */
+export async function showNewFileBadges(hostname: string): Promise<void> {
+    // 読めない時は印なしで続ける
+    const flags: NewFileFlags = await getNewFileFlags(hostname).catch(() => ({}));
+    document.querySelectorAll<HTMLElement>(".Mrphs-sitesNav__menuitem").forEach(tab => {
+        const href = tab.querySelector<HTMLAnchorElement>("a.link-container")?.href;
+        const courseId = href?.match(/\/portal\/site-?[a-z]*\/([^/]+)/)?.[1];
+        tab.classList.toggle("cs-new-file-badge", !!courseId && !!flags[courseId]);
+    });
+}
+
 /**
  * Add notification badge for new Assignment/Quiz and new File
  */
@@ -180,25 +134,7 @@ export async function createFavoritesBar(settings: Settings, entities: EntityPro
     const courseMap = createCourseMap(entities);
     const dueMap = createDueMap(settings, courseMap);
 
-    // 新着ファイルフラグを取得
-    const hostname = settings.appInfo.hostname;
-    let newFileFlags: NewFileFlags = {};
-    try {
-        newFileFlags = await getNewFileFlags(hostname);
-    } catch (e) {
-        // ストレージ読み込み失敗時はフラグなし扱いにして続行
-    }
-
-    /**
-     * -----------------------------------------------------------------
-     * Modified by: roz
-     * Date       : 2025-05-28
-     * Changes    : コース名と色の対応を保存する配列を追加してデバッグ情報を出力
-     * Category   : 機能拡張
-     * -----------------------------------------------------------------
-     */
-    // コース名と色の対応を保存する配列
-    const courseColorMapping: { courseName: string; courseId: string; color: string; category: DueCategory }[] = [];
+    await showNewFileBadges(settings.appInfo.hostname);
 
     for (let j = 0; j < defaultTabCount; j++) {
         const aTag = defaultTab[j].getElementsByClassName("link-container")[0] as HTMLAnchorElement | undefined;
@@ -212,49 +148,19 @@ export async function createFavoritesBar(settings: Settings, entities: EntityPro
         const courseInfo = dueMap.get(courseID);
         if (courseInfo === undefined) continue;
 
-        // コース名を取得
-        const courseName = aTag?.textContent?.trim() || "不明なコース";
         const tabClass = dueCategoryClassMap[courseInfo.due];
         const aTagCount = defaultTab[j].getElementsByTagName("a").length;
 
-        // コース名と色の対応を記録
-        courseColorMapping.push({
-            courseName,
-            courseId: courseID,
-            color: tabClass,
-            category: courseInfo.due,
-        });
         // Apply color to course button
         for (let i = 0; i < aTagCount; i++) {
             defaultTab[j].getElementsByTagName("a")[i].classList.add(tabClass);
         }
         defaultTab[j].classList.add(tabClass);
         // Put notification badge (未読課題/クイズ、または新着ファイルがあれば表示)
-        const hasNewFile = newFileFlags[courseID] === true;
-        if (!courseInfo.isRead || hasNewFile) {
+        if (!courseInfo.isRead) {
             defaultTab[j].classList.add("cs-notification-badge");
         }
     }
-
-    /**
-     * -----------------------------------------------------------------
-     * Modified by: roz
-     * Date       : 2025-05-28
-     * Changes    : コース別の色割り当て情報をグローバル変数に保存
-     * Category   : デバッグ機能
-     * -----------------------------------------------------------------
-     */
-    // コース色情報を文字列として保存
-    let colorInfoText = "";
-
-    courseColorMapping.forEach((item) => {
-        const colorName = getColorName(item.color);
-        const logText = `コース: ${item.courseName} (${item.courseId}) - 色: ${colorName} (カテゴリ: ${item.category})`;
-        colorInfoText += logText + "\n";
-    });
-
-    // グローバル変数に保存して他のモジュールからアクセス可能にする
-    courseColorInfo = colorInfoText;
 }
 
 export const resetFavoritesBar = (): void => {
@@ -268,6 +174,7 @@ export const resetFavoritesBar = (): void => {
      */
     const classList = [
         "cs-notification-badge",
+        "cs-new-file-badge",
         "cs-tab-danger",
         "cs-tab-warning",
         "cs-tab-success",
@@ -279,7 +186,6 @@ export const resetFavoritesBar = (): void => {
         // @ts-ignore
         for (const _ of q) {
             _.classList.remove(`${c}`);
-            _.style = "";
         }
     }
 };

@@ -3,6 +3,7 @@ import { Quiz } from "../entity/quiz/types";
 import { Course } from "../course/types";
 import { decodeAssignmentFromAPI } from "../entity/assignment/decode";
 import { decodeQuizFromAPI } from "../entity/quiz/decode";
+import { courseAssignments } from "../tact/coursework";
 
 /* Sakai のURLを取得する */
 export const getBaseURL = (): string => {
@@ -23,7 +24,8 @@ export const fetchCourse = (): Array<Course> => {
     const elements = Array.prototype.slice.call(elementCollection);
     const courses: Array<Course> = [];
     for (const elem of elements) {
-        const name = elem.getElementsByTagName("div")[0].getElementsByTagName("a")[0];
+        const name = elem.querySelector("div a[href]");
+        if (!name) continue;
         const m = name.href.match("(https?://[^/]+)/portal/site-?[a-z]*/([^/]+)");
         if (m && m[2][0] !== "~") {
             const course: Course = {
@@ -34,44 +36,35 @@ export const fetchCourse = (): Array<Course> => {
             courses.push(course);
         }
     }
-    cachedCourses = courses;
+    if (courses.length > 0) cachedCourses = courses;
     return courses;
 };
 
-/* Sakai APIから課題を取得する */
-export const fetchAssignment = (course: Course, useCache: boolean = false): Promise<Assignment> => {
-    const queryURL = getBaseURL() + "/direct/assignment/site/" + course.id + ".json";
-    return new Promise((resolve, reject) => {
-        const cacheOption = useCache ? "default" : "no-cache";
-        fetch(queryURL, { cache: cacheOption as RequestCache })
-            .then(async (response) => {
-                if (response.ok) {
-                    const data = await response.json();
-                    const assignmentEntries = decodeAssignmentFromAPI(data);
-                    resolve(new Assignment(course, assignmentEntries, false));
-                } else {
-                    reject(`Request failed: ${response.status}`);
-                }
-            })
-            .catch((err) => console.error(err)); // Error: Request failed: 404
-    });
+/** TACT の API を読む。ブラウザが持っている古い応答は使わず、15 秒で諦める。 */
+export async function fetchDirect(path: string, useCache = false): Promise<any> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    try {
+        const response = await fetch(getBaseURL() + path, {
+            credentials: "include",
+            cache: useCache ? "default" : "no-cache",
+            signal: controller.signal
+        });
+        if (!response.ok) throw new Error(`Request failed: ${response.status}`);
+        return await response.json();
+    } finally {
+        clearTimeout(timeout);
+    }
+}
+
+/** maxAge ミリ秒以内に、ほかの画面が取った課題があればそれを使う。 */
+export const fetchAssignment = async (course: Course, maxAge = 0): Promise<Assignment> => {
+    const { data, failed } = await courseAssignments(course.id, maxAge);
+    if (failed) throw new Error("課題を更新できませんでした");
+    return new Assignment(course, decodeAssignmentFromAPI({ assignment_collection: data }), false);
 };
 
-/* Sakai APIからクイズを取得する */
-export const fetchQuiz = (course: Course, useCache: boolean = false): Promise<Quiz> => {
-    const queryURL = getBaseURL() + "/direct/sam_pub/context/" + course.id + ".json";
-    return new Promise((resolve, reject) => {
-        const cacheOption = useCache ? "default" : "no-cache";
-        fetch(queryURL, { cache: cacheOption as RequestCache })
-            .then(async (response) => {
-                if (response.ok) {
-                    const data = await response.json();
-                    const quizEntries = decodeQuizFromAPI(data);
-                    resolve(new Quiz(course, quizEntries, true));
-                } else {
-                    reject(`Request failed: ${response.status}`);
-                }
-            })
-            .catch((err) => console.error(err)); // Error: Request failed: 404
-    });
+export const fetchQuiz = async (course: Course, useCache = false): Promise<Quiz> => {
+    const data = await fetchDirect(`/direct/sam_pub/context/${course.id}.json`, useCache);
+    return new Quiz(course, decodeQuizFromAPI(data), true);
 };

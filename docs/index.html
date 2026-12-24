@@ -1,466 +1,174 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ja">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Comfortable NU - 名古屋大学 TACT 拡張機能</title>
-    <meta name="description" content="名古屋大学のSakai LMS（TACT）の課題管理・時間割・カレンダー同期などを強化するブラウザ拡張機能">
-    <link rel="icon" href="Image/128.png" type="image/png">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@400;600;800&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
-    <style>
-        *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
-        :root {
-            --ink: #1a1714;
-            --ink-soft: #3d3630;
-            --ink-faint: #6b6058;
-            --paper: #f5f0e8;
-            --paper-warm: #ebe4d8;
-            --paper-deep: #e0d7c8;
-            --vermillion: #c23616;
-            --vermillion-soft: #d4503a;
-            --indigo: #2c3e6b;
-            --green-muted: #4a7c59;
-            --amber: #b8860b;
-            --stone: #8b8178;
-            --ff-mincho: 'Shippori Mincho', 'Yu Mincho', 'Hiragino Mincho ProN', serif;
-            --ff-gothic: 'Zen Kaku Gothic New', 'Yu Gothic', 'Hiragino Kaku Gothic ProN', sans-serif;
-        }
-        html { scroll-behavior: smooth; }
-        body {
-            font-family: var(--ff-gothic);
-            line-height: 1.85;
-            color: var(--ink);
-            background: var(--paper);
-            -webkit-font-smoothing: antialiased;
-        }
-        body::before {
-            content: '';
-            position: fixed; inset: 0;
-            pointer-events: none; z-index: 9999;
-            opacity: 0.03;
-            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-            background-size: 200px;
-        }
-
-        /* NAV */
-        .nav { position: fixed; top: 0; width: 100%; z-index: 100; background: rgba(245,240,232,0.92); backdrop-filter: blur(12px); border-bottom: 1px solid var(--paper-deep); }
-        .nav-inner { max-width: 1100px; margin: 0 auto; padding: 0 2rem; display: flex; justify-content: space-between; align-items: center; height: 56px; }
-        .nav-brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); font-family: var(--ff-mincho); font-weight: 800; font-size: 1.15rem; letter-spacing: 0.02em; }
-        .nav-brand img { width: 26px; height: 26px; }
-        .nav-links { display: flex; list-style: none; gap: 2rem; }
-        .nav-links a { text-decoration: none; color: var(--ink-faint); font-size: 0.82rem; font-weight: 500; letter-spacing: 0.06em; transition: color 0.2s; }
-        .nav-links a:hover { color: var(--vermillion); }
-        .hamburger { display: none; cursor: pointer; flex-direction: column; gap: 5px; background: none; border: none; padding: 4px; }
-        .hamburger span { width: 20px; height: 1.5px; background: var(--ink); transition: 0.3s; display: block; }
-        .hamburger.active span:nth-child(1) { transform: rotate(45deg) translate(4px,4px); }
-        .hamburger.active span:nth-child(2) { opacity: 0; }
-        .hamburger.active span:nth-child(3) { transform: rotate(-45deg) translate(4px,-4px); }
-
-        /* HERO */
-        .hero { padding: 140px 2rem 100px; position: relative; overflow: hidden; background: var(--ink); color: var(--paper); }
-        .hero::before { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse 80% 60% at 20% 80%, rgba(194,54,22,0.12), transparent), radial-gradient(ellipse 60% 50% at 85% 20%, rgba(44,62,107,0.15), transparent); }
-        .hero::after { content: 'NU'; position: absolute; right: -40px; bottom: -60px; font-family: var(--ff-mincho); font-size: clamp(200px,25vw,400px); font-weight: 800; color: rgba(245,240,232,0.03); line-height: 1; pointer-events: none; user-select: none; }
-        .hero-inner { max-width: 1100px; margin: 0 auto; position: relative; }
-        .hero-eyebrow { font-size: 0.78rem; letter-spacing: 0.25em; text-transform: uppercase; color: var(--vermillion-soft); font-weight: 700; margin-bottom: 1.5rem; display: flex; align-items: center; gap: 1rem; }
-        .hero-eyebrow::before { content: ''; width: 40px; height: 1px; background: var(--vermillion-soft); }
-        .hero h1 { font-family: var(--ff-mincho); font-size: clamp(2rem,5vw,3.5rem); font-weight: 800; line-height: 1.3; margin-bottom: 1.5rem; max-width: 700px; }
-        .hero h1 em { font-style: normal; color: var(--vermillion-soft); }
-        .hero-desc { font-size: 1rem; line-height: 1.9; max-width: 520px; color: rgba(245,240,232,0.65); margin-bottom: 2.5rem; }
-        .hero-actions { display: flex; gap: 1rem; flex-wrap: wrap; align-items: center; }
-        .btn-cta { display: inline-flex; align-items: center; gap: 0.5rem; padding: 12px 28px; font-family: var(--ff-gothic); font-size: 0.88rem; font-weight: 700; letter-spacing: 0.04em; text-decoration: none; border: none; cursor: pointer; transition: all 0.25s; }
-        .btn-cta-primary { background: var(--vermillion); color: var(--paper); }
-        .btn-cta-primary:hover { background: var(--vermillion-soft); transform: translateY(-1px); box-shadow: 0 6px 20px rgba(194,54,22,0.3); }
-        .btn-cta-ghost { background: transparent; color: var(--paper); border: 1px solid rgba(245,240,232,0.25); }
-        .btn-cta-ghost:hover { border-color: rgba(245,240,232,0.5); background: rgba(245,240,232,0.06); }
-
-        /* SECTIONS */
-        .section { padding: 80px 2rem; }
-        .section-alt { background: var(--paper-warm); }
-        .section-dark { background: var(--ink); color: var(--paper); }
-        .section-inner { max-width: 1100px; margin: 0 auto; }
-        .section-header { margin-bottom: 3.5rem; }
-        .section-label { font-size: 0.72rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--vermillion); font-weight: 700; margin-bottom: 0.8rem; }
-        .section-title { font-family: var(--ff-mincho); font-size: clamp(1.6rem,3.5vw,2.4rem); font-weight: 800; line-height: 1.3; }
-
-        /* FEATURE GRID — icon + short text */
-        .fg { display: grid; grid-template-columns: repeat(3,1fr); gap: 1px; background: var(--paper-deep); border: 1px solid var(--paper-deep); }
-        .fc { background: var(--paper); padding: 2.2rem 2rem; position: relative; transition: background 0.3s; cursor: pointer; }
-        .fc:hover { background: var(--paper-warm); }
-        .fc-icon { width: 40px; height: 40px; margin-bottom: 1rem; color: var(--ink-faint); transition: color 0.3s; }
-        .fc:hover .fc-icon { color: var(--vermillion); }
-        .fc h3 { font-family: var(--ff-mincho); font-size: 1.05rem; font-weight: 600; margin-bottom: 0.4rem; line-height: 1.4; }
-        .fc p { font-size: 0.84rem; color: var(--ink-faint); line-height: 1.7; }
-        .fc-num { position: absolute; top: 14px; right: 18px; font-family: var(--ff-mincho); font-size: 2.8rem; font-weight: 800; color: var(--paper-deep); line-height: 1; transition: color 0.3s; pointer-events: none; }
-        .fc:hover .fc-num { color: rgba(194,54,22,0.08); }
-        .fc-detail { max-height: 0; overflow: hidden; transition: max-height 0.4s ease, opacity 0.3s ease, margin 0.3s ease; opacity: 0; margin-top: 0; }
-        .fc.open .fc-detail { max-height: 200px; opacity: 1; margin-top: 0.8rem; }
-        .fc-detail p { font-size: 0.78rem; color: var(--ink-soft); line-height: 1.8; border-top: 1px solid var(--paper-deep); padding-top: 0.7rem; }
-        .fc::after { content: ''; position: absolute; bottom: 12px; right: 18px; width: 8px; height: 8px; border-right: 1.5px solid var(--stone); border-bottom: 1.5px solid var(--stone); transform: rotate(45deg); transition: transform 0.3s; opacity: 0.4; }
-        .fc:hover::after { opacity: 0.7; }
-        .fc.open::after { transform: rotate(-135deg); }
-        .tag { display: inline-block; font-size: 0.58rem; padding: 1px 6px; letter-spacing: 0.08em; font-weight: 700; vertical-align: middle; margin-left: 5px; border: 1px solid; }
-        .tag-core { color: var(--indigo); border-color: var(--indigo); }
-        .tag-tact { color: var(--vermillion); border-color: var(--vermillion); }
-        .tag-v2 { color: var(--green-muted); border-color: var(--green-muted); }
-
-        /* HIGHLIGHTS — horizontal scroll cards */
-        .highlights { display: grid; grid-template-columns: repeat(4,1fr); gap: 2rem; }
-        .hl { text-align: center; }
-        .hl-icon { width: 56px; height: 56px; margin: 0 auto 1rem; color: var(--ink-faint); }
-        .hl h3 { font-family: var(--ff-mincho); font-size: 1.1rem; font-weight: 600; margin-bottom: 0.4rem; }
-        .hl p { font-size: 0.82rem; color: var(--ink-faint); line-height: 1.7; }
-
-        /* DOWNLOAD */
-        .dl-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 1.5rem; }
-        .dl-card { text-align: center; padding: 2rem 1rem; border: 1px solid rgba(245,240,232,0.12); transition: border-color 0.3s, background 0.3s; }
-        .dl-card:hover { border-color: rgba(245,240,232,0.25); background: rgba(245,240,232,0.04); }
-        .dl-card h3 { font-family: var(--ff-mincho); font-size: 1.1rem; font-weight: 600; margin-bottom: 0.5rem; }
-        .dl-card p { font-size: 0.8rem; color: rgba(245,240,232,0.45); margin-bottom: 1.2rem; }
-        .dl-btn { display: inline-block; padding: 8px 24px; font-size: 0.82rem; font-weight: 700; letter-spacing: 0.04em; text-decoration: none; border: 1px solid var(--vermillion); color: var(--vermillion-soft); transition: all 0.25s; }
-        .dl-btn:hover { background: var(--vermillion); color: var(--paper); }
-        .dl-btn-disabled { border-color: rgba(245,240,232,0.15); color: rgba(245,240,232,0.25); pointer-events: none; }
-
-        /* INFO */
-        .info-row { display: flex; gap: 3rem; flex-wrap: wrap; font-size: 0.88rem; color: var(--ink-soft); }
-        .info-row a { color: var(--vermillion); text-decoration: none; }
-        .info-row a:hover { text-decoration: underline; }
-
-        /* FOOTER */
-        .footer { padding: 3rem 2rem 2rem; background: var(--ink); color: rgba(245,240,232,0.4); font-size: 0.78rem; }
-        .footer-inner { max-width: 1100px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 3rem; justify-content: space-between; }
-        .footer a { color: rgba(245,240,232,0.5); text-decoration: none; transition: color 0.2s; }
-        .footer a:hover { color: var(--paper); }
-        .footer ul { list-style: none; }
-        .footer li { margin-bottom: 0.3rem; }
-        .footer-title { font-family: var(--ff-mincho); font-weight: 600; color: rgba(245,240,232,0.6); margin-bottom: 0.6rem; font-size: 0.82rem; }
-        .footer-bottom { max-width: 1100px; margin: 2rem auto 0; padding-top: 1.5rem; border-top: 1px solid rgba(245,240,232,0.08); text-align: center; color: rgba(245,240,232,0.25); }
-
-        /* ANIMATIONS */
-        .reveal { opacity: 0; transform: translateY(24px); transition: opacity 0.7s ease, transform 0.7s ease; }
-        .reveal.visible { opacity: 1; transform: translateY(0); }
-
-        /* RESPONSIVE */
-        @media (max-width:900px) {
-            .fg { grid-template-columns: repeat(2,1fr); }
-            .highlights { grid-template-columns: repeat(2,1fr); }
-            .dl-grid { grid-template-columns: repeat(2,1fr); }
-        }
-        @media (max-width:640px) {
-            .nav-links { display: none; position: fixed; top: 56px; left: 0; width: 100%; background: rgba(245,240,232,0.98); backdrop-filter: blur(12px); flex-direction: column; align-items: center; padding: 1.5rem 0; border-bottom: 1px solid var(--paper-deep); }
-            .nav-links.active { display: flex; }
-            .nav-links li { margin: 0.3rem 0; }
-            .nav-links a { font-size: 0.95rem; }
-            .hamburger { display: flex; }
-            .hero { padding: 120px 1.5rem 70px; }
-            .fg { grid-template-columns: 1fr; }
-            .highlights { grid-template-columns: 1fr; }
-            .dl-grid { grid-template-columns: 1fr; }
-            .fc-num { font-size: 2.2rem; }
-            .section { padding: 60px 1.5rem; }
-        }
-    </style>
-</head>
-<body>
-
-<nav class="nav">
-    <div class="nav-inner">
-        <a href="#" class="nav-brand"><img src="Image/128.png" alt="">Comfortable NU</a>
-        <ul class="nav-links" id="navMenu">
-            <li><a href="#features">機能</a></li>
-            <li><a href="#download">導入</a></li>
-            <li><a href="tact-mock/">デモ</a></li>
-            <li><a href="privacy.html">プライバシー</a></li>
-        </ul>
-        <button class="hamburger" id="hamburger" aria-label="メニュー"><span></span><span></span><span></span></button>
-    </div>
-</nav>
-
-<!-- Hero -->
-<section class="hero">
-    <div class="hero-inner">
-        <div class="hero-eyebrow">Browser Extension for Nagoya University</div>
-        <h1>名古屋大学の<em>TACT</em>を、<br>もっと快適に</h1>
-        <p class="hero-desc">課題管理、時間割、カレンダー同期、講義メモ、資料フォルダ——15 の機能で学習を支援するブラウザ拡張機能。</p>
-        <div class="hero-actions">
-            <a href="#download" class="btn-cta btn-cta-primary">Chrome Web Store</a>
-            <a href="tact-mock/" class="btn-cta btn-cta-ghost">デモを試す →</a>
-            <a href="https://github.com/rozwer/comfortable-NU" class="btn-cta btn-cta-ghost" target="_blank">GitHub →</a>
-        </div>
-    </div>
-</section>
-
-<!-- Highlights -->
-<section class="section section-alt">
-    <div class="section-inner">
-        <div class="highlights reveal">
-            <div class="hl">
-                <svg class="hl-icon" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="6" y="8" width="36" height="32" rx="3"/><path d="M6 16h36"/><circle cx="14" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="20" cy="12" r="1.5" fill="currentColor" stroke="none"/><path d="M14 24h10M14 30h16M14 36h8"/>
-                </svg>
-                <h3>課題を一元管理</h3>
-                <p>全コースの課題・小テストを締切順に自動集約</p>
-            </div>
-            <div class="hl">
-                <svg class="hl-icon" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="6" y="6" width="36" height="36" rx="3"/><path d="M6 14h36M6 22h36M6 30h36M6 38h36"/><path d="M18 6v36M30 6v36"/>
-                </svg>
-                <h3>時間割を可視化</h3>
-                <p>登録講義を曜日×時限のテーブルで表示</p>
-            </div>
-            <div class="hl">
-                <svg class="hl-icon" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="6" y="10" width="36" height="30" rx="3"/><path d="M6 18h36"/><path d="M14 10V6M34 10V6"/><circle cx="16" cy="26" r="2" fill="currentColor" stroke="none"/><circle cx="24" cy="26" r="2" fill="currentColor" stroke="none"/><circle cx="32" cy="26" r="2" fill="currentColor" stroke="none"/><circle cx="16" cy="34" r="2" fill="currentColor" stroke="none"/>
-                </svg>
-                <h3>カレンダー同期</h3>
-                <p>締切を Google カレンダーへ自動登録</p>
-            </div>
-            <div class="hl">
-                <svg class="hl-icon" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M8 40V14l16-8 16 8v26"/><path d="M8 14l16 8 16-8"/><path d="M24 22v18"/><path d="M16 28h4M28 28h4"/><path d="M16 34h4M28 34h4"/>
-                </svg>
-                <h3>資料を横断ブラウズ</h3>
-                <p>全教科のファイルを学期別ツリーで一望</p>
-            </div>
-        </div>
-    </div>
-</section>
-
-<!-- Features -->
-<section class="section" id="features">
-    <div class="section-inner">
-        <div class="section-header reveal">
-            <div class="section-label">Features</div>
-            <h2 class="section-title">全 15 機能</h2>
-        </div>
-        <div class="fg reveal">
-
-            <div class="fc">
-                <span class="fc-num">01</span>
-                <svg class="fc-icon" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="2" y="4" width="36" height="8" rx="2"/><path d="M8 8h4M16 8h2M22 8h2M28 8h4"/></svg>
-                <h3>ヘッダー拡張 <span class="tag tag-core">CORE</span></h3>
-                <p>各機能へのボタンをヘッダーに追加</p>
-                <div class="fc-detail"><p>TACT のヘッダーに miniSakai・時間割・カレンダー同期・提出率トラッカーへのアイコンボタンを配置。ワンクリックで各機能にアクセスできます。</p></div>
-            </div>
-
-            <div class="fc">
-                <span class="fc-num">02</span>
-                <svg class="fc-icon" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="22" y="2" width="16" height="36" rx="2"/><path d="M26 10h8M26 16h8M26 22h6M26 28h4"/><rect x="2" y="2" width="18" height="36" rx="2" stroke-dasharray="3 2" opacity="0.3"/></svg>
-                <h3>miniSakai <span class="tag tag-core">CORE</span></h3>
-                <p>課題・小テスト・メモをサイドパネルに一覧表示</p>
-                <div class="fc-detail"><p>全コースの課題と小テストを締切順に自動集約するサイドパネル。緊急度に応じた色分け、提出済み/非表示の管理、バックグラウンド自動取得に対応。</p></div>
-            </div>
-
-            <div class="fc">
-                <span class="fc-num">03</span>
-                <svg class="fc-icon" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="8" y="6" width="24" height="28" rx="4"/><path d="M14 14h12M14 20h8M14 26h10"/></svg>
-                <h3>subSakai</h3>
-                <p>ポップアップから課題を即確認（読み取り専用）</p>
-                <div class="fc-detail"><p>ブラウザのツールバーアイコンからワンクリックで課題一覧を表示。TACT を開かなくても締切状況をすばやく確認できます。</p></div>
-            </div>
-
-            <div class="fc">
-                <span class="fc-num">04</span>
-                <svg class="fc-icon" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
-                    <rect x="2" y="14" width="9" height="12" rx="1.5" fill="rgba(194,54,22,0.15)" stroke="currentColor"/><rect x="15" y="14" width="9" height="12" rx="1.5" fill="rgba(184,134,11,0.15)" stroke="currentColor"/><rect x="28" y="14" width="9" height="12" rx="1.5" fill="rgba(74,124,89,0.15)" stroke="currentColor"/>
-                </svg>
-                <h3>コースバー色分け</h3>
-                <p>締切の緊急度でコースタブを自動色分け</p>
-                <div class="fc-detail"><p>24 時間以内は赤、3 日以内は黄、それ以降は緑でコースタブを自動着色。どの講義に急ぎの課題があるか一目で分かります。</p></div>
-            </div>
-
-            <div class="fc">
-                <span class="fc-num">05</span>
-                <svg class="fc-icon" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="2" y="2" width="36" height="36" rx="2"/><path d="M2 10h36M2 18h36M2 26h36M14 2v36M26 2v36"/></svg>
-                <h3>時間割</h3>
-                <p>年度・学期切替、色カスタマイズ、PNG 出力</p>
-                <div class="fc-detail"><p>登録講義を曜日×時限のテーブルで表示。年度・学期の切り替え、セルの色カスタマイズ、PNG 画像としてエクスポートが可能です。</p></div>
-            </div>
-
-            <div class="fc">
-                <span class="fc-num">06</span>
-                <svg class="fc-icon" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="4" y="6" width="32" height="28" rx="2"/><path d="M4 14h32"/><path d="M12 6V2M28 6V2"/><path d="M10 20l4 4 8-8" stroke-width="2"/></svg>
-                <h3>カレンダー同期</h3>
-                <p>Google カレンダーへ自動 / 手動で締切を登録</p>
-                <div class="fc-detail"><p>OAuth 認証で Google カレンダーと連携。締切をイベントとして自動登録し、リマインダー通知を受け取れます。手動同期も可能。</p></div>
-            </div>
-
-            <div class="fc">
-                <span class="fc-num">07</span>
-                <svg class="fc-icon" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M6 4h28v32H6z" rx="2"/><path d="M12 12h16M12 18h12M12 24h14M12 30h8"/><path d="M6 4l6 0" stroke-width="3"/></svg>
-                <h3>メモ <span class="tag tag-tact">TACT</span></h3>
-                <p>講義ごとにメモと外部リンクを保存・検索</p>
-                <div class="fc-detail"><p>TACT の各講義ページにメモタブを追加。ノートの記録と外部リンクの保存ができ、全講義のメモを横断検索可能。</p></div>
-            </div>
-
-            <div class="fc">
-                <span class="fc-num">08</span>
-                <svg class="fc-icon" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 6h12v8H4zM10 14v6l10 0"/><path d="M20 16h12v6H20z"/><path d="M26 22v4l8 0"/><path d="M34 22h4v6h-4z" opacity="0.4"/><path d="M20 30h12v6H20z" opacity="0.4"/></svg>
-                <h3>フォルダ <span class="tag tag-tact">TACT</span></h3>
-                <p>授業資料・課題・お知らせをツリー表示</p>
-                <div class="fc-detail"><p>TACT の各講義ページにフォルダタブを追加。授業資料・課題・お知らせをツリー構造で一覧表示し、ファイルに直接アクセスできます。</p></div>
-            </div>
-
-            <div class="fc">
-                <span class="fc-num">09</span>
-                <svg class="fc-icon" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="2" y="8" width="36" height="24" rx="2"/><path d="M2 16h36"/><rect x="6" y="20" width="14" height="4" rx="1" fill="rgba(194,54,22,0.2)" stroke="currentColor"/><rect x="6" y="28" width="8" height="4" rx="1" fill="rgba(74,124,89,0.2)" stroke="currentColor"/><rect x="24" y="20" width="10" height="4" rx="1" fill="rgba(44,62,107,0.2)" stroke="currentColor"/></svg>
-                <h3>週間ダッシュボード <span class="tag tag-v2">V2</span></h3>
-                <p>ガントチャート風に全課題を週単位で表示</p>
-                <div class="fc-detail"><p>今週〜来週の課題をガントチャート風のタイムラインで可視化。締切の集中度合いが直感的に把握でき、学習計画の立案に役立ちます。</p></div>
-            </div>
-
-            <div class="fc">
-                <span class="fc-num">10</span>
-                <svg class="fc-icon" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 32V16l12-8 12 8v16"/><path d="M8 16l12 8 12-8"/><path d="M20 24v8"/><circle cx="32" cy="8" r="5" fill="var(--vermillion)" stroke="none"/><text x="32" y="11" text-anchor="middle" fill="white" font-size="8" font-weight="700" font-family="sans-serif">N</text></svg>
-                <h3>新着検知 <span class="tag tag-v2">V2</span></h3>
-                <p>資料の更新をバッジで自動通知</p>
-                <div class="fc-detail"><p>各講義フォルダのファイル更新を定期的にチェック。新しい資料が追加されると miniSakai 上にバッジで通知します。</p></div>
-            </div>
-
-            <div class="fc">
-                <span class="fc-num">11</span>
-                <svg class="fc-icon" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 8h32M4 16h32M4 24h32M4 32h32"/><circle cx="8" cy="8" r="2" fill="var(--vermillion)" stroke="none"/><circle cx="8" cy="16" r="2" fill="var(--amber)" stroke="none"/><circle cx="8" cy="24" r="2" fill="var(--stone)" stroke="none"/><circle cx="8" cy="32" r="2" fill="var(--stone)" stroke="none"/></svg>
-                <h3>お知らせタイムライン <span class="tag tag-v2">V2</span></h3>
-                <p>全コースのお知らせを時系列で横断一覧</p>
-                <div class="fc-detail"><p>全講義のお知らせを時系列で統合表示。講義を個別に開くことなく、最新の連絡事項をまとめて確認できます。</p></div>
-            </div>
-
-            <div class="fc">
-                <span class="fc-num">12</span>
-                <svg class="fc-icon" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
-                    <g opacity="0.15" fill="currentColor" stroke="none"><rect x="2" y="26" width="5" height="5" rx="1"/><rect x="9" y="26" width="5" height="5" rx="1"/><rect x="16" y="26" width="5" height="5" rx="1"/><rect x="23" y="26" width="5" height="5" rx="1"/><rect x="30" y="26" width="5" height="5" rx="1"/></g>
-                    <g opacity="0.3" fill="currentColor" stroke="none"><rect x="2" y="19" width="5" height="5" rx="1"/><rect x="9" y="19" width="5" height="5" rx="1"/><rect x="16" y="19" width="5" height="5" rx="1"/></g>
-                    <g opacity="0.6" fill="currentColor" stroke="none"><rect x="23" y="19" width="5" height="5" rx="1"/><rect x="2" y="12" width="5" height="5" rx="1"/></g>
-                    <g fill="currentColor" stroke="none"><rect x="9" y="12" width="5" height="5" rx="1"/><rect x="30" y="19" width="5" height="5" rx="1"/></g>
-                    <path d="M2 8h33" stroke-width="1" opacity="0.3"/>
-                </svg>
-                <h3>学習負荷ヒートマップ <span class="tag tag-v2">V2</span></h3>
-                <p>4 週間分の締切密度をカレンダー型で可視化</p>
-                <div class="fc-detail"><p>4 週間分の締切密度をヒートマップで表示。忙しい日が濃い色で示され、レポートの集中期間を事前に把握できます。</p></div>
-            </div>
-
-            <div class="fc">
-                <span class="fc-num">13</span>
-                <svg class="fc-icon" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
-                    <rect x="4" y="10" width="24" height="6" rx="1.5" fill="rgba(74,124,89,0.2)" stroke="currentColor"/><rect x="4" y="20" width="16" height="6" rx="1.5" fill="rgba(194,54,22,0.15)" stroke="currentColor"/><rect x="4" y="30" width="30" height="6" rx="1.5" fill="rgba(74,124,89,0.2)" stroke="currentColor"/>
-                    <text x="37" y="16" text-anchor="end" fill="currentColor" font-size="7" font-family="sans-serif" opacity="0.5">80%</text>
-                    <text x="37" y="26" text-anchor="end" fill="currentColor" font-size="7" font-family="sans-serif" opacity="0.5">53%</text>
-                    <text x="37" y="36" text-anchor="end" fill="currentColor" font-size="7" font-family="sans-serif" opacity="0.5">100</text>
-                </svg>
-                <h3>提出率トラッカー <span class="tag tag-v2">V2</span></h3>
-                <p>コースごとの提出状況を棒グラフで確認</p>
-                <div class="fc-detail"><p>コースごとの課題提出状況をプログレスバーで可視化。提出忘れがないか一目で確認でき、学期末の振り返りにも使えます。</p></div>
-            </div>
-
-            <div class="fc">
-                <span class="fc-num">14</span>
-                <svg class="fc-icon" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4h14v10H4z"/><path d="M22 4h14v10H22z"/><path d="M11 14v4h8"/><path d="M19 14v10H4v-6"/><path d="M29 14v4h-8"/><path d="M19 28h14v8H19z" opacity="0.4"/><path d="M4 28h12v8H4z" opacity="0.4"/><circle cx="34" cy="8" r="3" fill="var(--vermillion)" stroke="none" opacity="0.8"/></svg>
-                <h3>横断フォルダブラウザ <span class="tag tag-v2">V2</span></h3>
-                <p>全教科を学期別に分類、検索・ZIP 一括 DL</p>
-                <div class="fc-detail"><p>全教科の授業資料を学期・カテゴリ別に統合表示。ファイル名での検索や、選択ファイルの ZIP 一括ダウンロードに対応。</p></div>
-            </div>
-
-            <div class="fc">
-                <span class="fc-num">15</span>
-                <svg class="fc-icon" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="6" y="6" width="28" height="28" rx="3"/><path d="M14 14l12 12M26 14L14 26" stroke-width="2"/></svg>
-                <h3>履修取り消し</h3>
-                <p>不要コースを全機能から一括非表示</p>
-                <div class="fc-detail"><p>履修を取りやめた講義を全機能から一括で非表示に。miniSakai・時間割・カレンダーなどすべてに反映されます。</p></div>
-            </div>
-
-        </div>
-    </div>
-</section>
-
-<!-- Download -->
-<section class="section section-dark" id="download">
-    <div class="section-inner">
-        <div class="section-header reveal">
-            <div class="section-label">Download</div>
-            <h2 class="section-title">ダウンロード</h2>
-        </div>
-        <div class="dl-grid reveal">
-            <div class="dl-card">
-                <h3>Chrome</h3>
-                <p>Chrome Web Store</p>
-                <a href="https://chromewebstore.google.com/detail/comfortable-nu/adajbdapblogpigfidemhaddanpodbij" class="dl-btn" target="_blank">インストール</a>
-            </div>
-            <div class="dl-card"><h3>Edge</h3><p>準備中</p><span class="dl-btn dl-btn-disabled">近日公開</span></div>
-            <div class="dl-card"><h3>Firefox</h3><p>準備中</p><span class="dl-btn dl-btn-disabled">近日公開</span></div>
-            <div class="dl-card"><h3>Safari</h3><p>準備中</p><span class="dl-btn dl-btn-disabled">近日公開</span></div>
-        </div>
-    </div>
-</section>
-
-<!-- Info -->
-<section class="section">
-    <div class="section-inner">
-        <div class="info-row reveal">
-            <span>名古屋大学 Sakai LMS（TACT）対応</span>
-            <span>Sakai 20 / 21（安定版）</span>
-            <span>Chrome Manifest V3</span>
-            <span>Apache-2.0 License — <a href="https://github.com/rozwer/comfortable-NU/blob/master/LICENSE" target="_blank">全文 →</a></span>
-        </div>
-    </div>
-</section>
-
-<footer class="footer">
-    <div class="footer-inner">
-        <div>
-            <div class="footer-title">Comfortable NU</div>
-            <p>名古屋大学 TACT 向けブラウザ拡張機能</p>
-        </div>
-        <div>
-            <div class="footer-title">Legal</div>
-            <ul>
-                <li><a href="privacy.html">プライバシーポリシー</a></li>
-                <li><a href="terms.html">利用規約</a></li>
-                <li><a href="contact.html">お問い合わせ</a></li>
-            </ul>
-        </div>
-        <div>
-            <div class="footer-title">Links</div>
-            <ul>
-                <li><a href="https://github.com/rozwer/comfortable-NU" target="_blank">GitHub</a></li>
-                <li><a href="https://github.com/rozwer/comfortable-NU/releases" target="_blank">リリースノート</a></li>
-            </ul>
-        </div>
-        <div>
-            <div class="footer-title">Authors</div>
-            <p>Kazuki Takeda, Shoji Kajita (Kyoto Univ.),<br>rozwer (Nagoya Univ.)</p>
-            <p style="margin-top:0.4rem">from <a href="https://github.com/comfortable-panda/ComfortablePandATS" target="_blank">Comfortable PandA</a></p>
-        </div>
-    </div>
-    <div class="footer-bottom">&copy; 2025 Comfortable NU. Apache-2.0 License.</div>
-</footer>
-
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Comfortable NU｜名大TACT向け無料ブラウザ拡張</title>
+<meta name="description" content="名古屋大学のTACTに課題一覧や時間割、授業の回ごとの資料整理を足す無料のブラウザ拡張です。このページで実際の画面を動かして試せます。">
+<link rel="icon" href="Image/128.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=LINE+Seed+JP:wght@400;700;800&family=Murecho:wght@500&family=Open+Sans:wght@400;700&display=swap">
+<link rel="stylesheet" href="demo/ext/css/comfortable-sakai.css">
+<link rel="stylesheet" href="demo/ext/css/comfortable-nu.css">
+<link rel="stylesheet" href="demo/ext/css/tact-extension.css">
+<link rel="stylesheet" href="demo/ext/css/folder-styles.css">
+<link rel="stylesheet" href="demo/ext/css/date-picker.css">
+<link rel="stylesheet" href="demo/ext/css/calendar-sync.css">
+<link rel="stylesheet" href="demo/ext/css/material-dialog.css">
+<link rel="stylesheet" href="site.css">
 <script>
-document.getElementById('hamburger').addEventListener('click', function() {
-    this.classList.toggle('active');
-    document.getElementById('navMenu').classList.toggle('active');
-});
-document.querySelectorAll('.nav-links a').forEach(function(a) {
-    a.addEventListener('click', function() {
-        document.getElementById('hamburger').classList.remove('active');
-        document.getElementById('navMenu').classList.remove('active');
-    });
-});
-var reveals = document.querySelectorAll('.reveal');
-var observer = new IntersectionObserver(function(entries) {
-    entries.forEach(function(entry) {
-        if (entry.isIntersecting) { entry.target.classList.add('visible'); observer.unobserve(entry.target); }
-    });
-}, { threshold: 0.08, rootMargin: '0px 0px -40px 0px' });
-reveals.forEach(function(el) { observer.observe(el); });
-document.querySelectorAll('.fc').forEach(function(card) {
-    card.addEventListener('click', function() {
-        var wasOpen = this.classList.contains('open');
-        document.querySelectorAll('.fc.open').forEach(function(c) { c.classList.remove('open'); });
-        if (!wasOpen) this.classList.add('open');
-    });
-});
+var portal = { "loggedIn": true, "user": { "id": "demo" } };
+document.documentElement.classList.add("js", "cnu-off");
 </script>
+</head>
+<body class="Mrphs-mainHeader"><!-- 拡張は、このクラスの要素に締切の色を入れる -->
+<a class="skip" href="#main">本文へ</a>
 
+<header class="top">
+  <a class="brand" href="#main"><img src="Image/128.png" alt="" width="28" height="28">Comfortable NU</a>
+  <nav id="mastLogin" aria-label="拡張のボタン"></nav>
+</header>
+
+<nav class="tabs" aria-label="架空の講義">
+  <ul id="topnav"></ul>
+</nav>
+<ul id="demoSites" hidden></ul>
+
+<div class="body">
+  <nav id="toolMenu" aria-label="このページの目次">
+    <ul>
+      <li><a href="#main"><i class="fa fa-home"></i>はじめに</a></li>
+      <li><a href="#timetable"><i class="fa fa-calendar"></i>時間割</a></li>
+      <li><a href="#image"><i class="fa fa-picture-o"></i>時間割の画像</a></li>
+      <li><a href="#binder"><i class="fa fa-list-ol"></i>バインダー</a></li>
+      <li><a href="#explorer"><i class="fa fa-folder-open"></i>エクスプローラー</a></li>
+      <li><a href="#tasks"><i class="fa fa-edit"></i>課題</a></li>
+      <li><a href="#notice"><i class="fa fa-bell-o"></i>お知らせ</a></li>
+      <li><a href="#memo"><i class="fa fa-pencil"></i>メモ</a></li>
+      <li><a href="#syllabus"><i class="fa fa-file-text-o"></i>シラバス</a></li>
+      <li><a href="#calendar"><i class="fa fa-refresh"></i>カレンダー同期</a></li>
+      <li><a href="#rate"><i class="fa fa-bar-chart"></i>提出率</a></li>
+      <li><a href="#night"><i class="fa fa-moon-o"></i>ダークテーマ</a></li>
+      <li><a href="#install"><i class="fa fa-download"></i>入れ方</a></li>
+    </ul>
+  </nav>
+
+  <main id="main">
+    <section class="first">
+      <div class="first-text">
+        <h1>TACTをもっと便利に！</h1>
+        <div>
+          <p class="get"><a class="store" id="getIt" href="https://chromewebstore.google.com/detail/comfortable-nu/adajbdapblogpigfidemhaddanpodbij">Chrome に追加</a><span>無料</span><button type="button" id="power" role="switch" aria-checked="true"><i></i>拡張</button></p>
+        </div>
+      </div>
+      <div class="desk">
+        <div class="bare" aria-hidden="true">
+          <div><b>お知らせ</b><p>現在、表示するお知らせはありません。</p></div>
+          <div><b>カレンダー</b><ol id="bareDays"></ol></div>
+        </div>
+        <a class="sheet-binder" href="#binder"><img src="demo/shots/binder.webp" alt="バインダーの画面"></a>
+        <a class="sheet-timetable" href="#timetable"><img src="demo/shots/timetable.webp" alt="時間割の画面"></a>
+        <a class="sheet-phone" href="#image"><img src="demo/shots/wallpaper.webp" alt="時間割を壁紙にしたスマホ"></a>
+        <div id="panel" class="slot"></div>
+        <noscript><img class="sheet-panel" src="demo/shots/panel.webp" alt="課題一覧の画面。締切の近い順に課題が並んでいる" width="340"></noscript>
+      </div>
+    </section>
+
+    <section id="timetable">
+      <div class="head"><h2>時間割</h2><p>曜日と時限は<wbr>講義名から、<wbr>先生の名前は<wbr>講義の説明から<wbr>自動で入ります。</p></div>
+      <div class="slot window" data-open="timetable" style="--h:560px;--m:662px"><img src="demo/shots/timetable.webp" alt="時間割の画面" loading="lazy"></div>
+    </section>
+
+    <section id="image">
+      <div class="head"><h2>時間割の画像</h2><p>壁紙やウィジェットに<wbr>合わせた<wbr>5つの大きさで<wbr>保存できます。</p></div>
+      <ul class="devices" id="sizes">
+        <li class="device is-phone"><div class="frame"><canvas data-size="phone" role="img" aria-label="スマホの壁紙の大きさの時間割"></canvas></div><span>スマホの壁紙</span></li>
+        <li class="device is-lock"><div class="frame"><b class="clock"></b><canvas data-size="lock" role="img" aria-label="ロック画面の大きさの時間割"></canvas></div><span>ロック画面</span></li>
+        <li class="device is-large"><div class="frame"><span class="apps"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><canvas data-size="large" role="img" aria-label="ウィジェット（大）の大きさの時間割"></canvas></div><span>ウィジェット（大）</span></li>
+        <li class="device is-medium"><div class="frame"><span class="apps"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><canvas data-size="medium" role="img" aria-label="ウィジェット（中）の大きさの時間割"></canvas></div><span>ウィジェット（中）</span></li>
+        <li class="device is-wide"><div class="frame"><canvas data-size="wide" role="img" aria-label="パソコンの大きさの時間割"></canvas></div><span>パソコン</span></li>
+      </ul>
+      <div class="slot" id="sizeSource" data-open="image" hidden></div>
+      <div class="slot window" data-open="image" style="--h:820px;--m:1426px"><img src="demo/shots/image.webp" alt="時間割の画像を作る画面" loading="lazy"></div>
+    </section>
+
+    <section id="binder">
+      <div class="head"><h2>バインダー</h2><p>資料や課題を<wbr>授業の回ごとに<wbr>並べ、<wbr>選んだ回を<wbr>1冊のPDFに<wbr>綴じられます。</p></div>
+      <div class="slot window is-long" data-open="binder" style="--h:860px;--m:700px"><img src="demo/shots/binder.webp" alt="バインダーの画面" loading="lazy"></div>
+    </section>
+
+    <section id="explorer">
+      <div class="head"><h2>エクスプローラー</h2><p>スペースキーで<wbr>中身を見ながら、<wbr>未保存の資料を<wbr>まとめて<wbr>ダウンロードできます。</p></div>
+      <div class="slot window is-long" data-open="explorer" style="--h:760px;--m:640px"><img src="demo/shots/explorer.webp" alt="エクスプローラーの画面" loading="lazy"></div>
+    </section>
+
+    <section id="tasks" class="side">
+      <div class="head"><h2>課題</h2><p>点数や先生のコメントも<wbr>ここで<wbr>読めます。</p></div>
+      <div class="slot window" data-open="tasks" style="--h:600px;--m:580px"><img src="demo/shots/tasks.webp" alt="課題の画面" loading="lazy"></div>
+    </section>
+
+    <section id="notice" class="side flip">
+      <div class="head"><h2>お知らせ</h2><p>全講義のお知らせが<wbr>ここに<wbr>集まります。</p></div>
+      <div class="slot window" data-open="notice" style="--h:592px;--m:622px"><img src="demo/shots/notice.webp" alt="お知らせの画面" loading="lazy"></div>
+    </section>
+
+    <section id="memo" class="side">
+      <div class="head"><h2>メモ</h2><p>授業の回やお知らせにも<wbr>書き残せます。</p></div>
+      <div class="slot window" data-open="memo" style="--h:465px;--m:465px"><img src="demo/shots/memo.webp" alt="メモの画面" loading="lazy"></div>
+    </section>
+
+    <section id="syllabus" class="side flip">
+      <div class="head"><h2>シラバス</h2><p>評価方法や授業計画を<wbr>TACTの中で<wbr>読めます。</p></div>
+      <div class="slot window" data-open="syllabus" style="--h:790px;--m:838px"><img src="demo/shots/syllabus.webp" alt="シラバスの画面" loading="lazy"></div>
+    </section>
+
+    <section id="calendar">
+      <div class="head"><h2>Googleカレンダー同期</h2><p>締切が変わると<wbr>予定も自動で変わります。</p></div>
+      <div class="sync">
+        <div class="slot window" data-open="sync" style="--h:622px;--m:622px"><img src="demo/shots/sync.webp" alt="Googleカレンダー同期の画面" loading="lazy"></div>
+        <div id="month" aria-label="同期した予定"></div>
+      </div>
+    </section>
+
+    <section id="rate" class="side">
+      <div class="head"><h2>提出率</h2></div>
+      <div class="slot window" data-open="rate" style="--h:508px;--m:534px"><img src="demo/shots/rate.webp" alt="提出率の画面" loading="lazy"></div>
+    </section>
+
+    <section id="night">
+      <div class="head"><h2>ダークテーマ</h2><p>TACTも拡張も<wbr>一緒に<wbr>暗くなります。</p></div>
+      <button type="button" id="dark" role="switch" aria-checked="false" aria-label="ダークテーマ"><i></i></button>
+    </section>
+
+    <section id="install">
+      <div class="head"><h2>入れ方</h2></div>
+      <div class="pick" role="tablist" aria-label="ブラウザ"></div>
+      <div class="guide">
+        <div class="guide-text"><div class="kinds"></div><ol class="steps"></ol><p class="get"></p></div>
+        <div class="stage" aria-hidden="true"></div>
+      </div>
+      <noscript><p><a href="https://chromewebstore.google.com/detail/comfortable-nu/adajbdapblogpigfidemhaddanpodbij">Chrome ウェブストア</a></p></noscript>
+    </section>
+
+    <section id="data">
+      <h3>データの扱い</h3>
+      <p>課題やメモはブラウザの中だけに保存されます。Googleカレンダー同期を使うと、締切がGoogleに送られます。<a href="privacy.html">プライバシーポリシー</a></p>
+      <p>学生が作っている非公式の拡張機能です。</p>
+    </section>
+
+    <footer>
+      <p><a href="privacy.html">プライバシーポリシー</a><a href="terms.html">利用規約</a><a href="contact.html">お問い合わせ</a><a href="https://github.com/rozwer/comfortable-NU">GitHub</a><a href="https://github.com/rozwer/comfortable-NU/releases">リリースノート</a></p>
+      <p>作者 Rio Ishii（名古屋大学）。京都大学の <a href="https://github.com/comfortable-panda/ComfortablePandATS">Comfortable PandA</a> をもとにしています。<a href="https://github.com/rozwer/comfortable-NU/blob/master/LICENSE">Apache-2.0</a></p>
+    </footer>
+  </main>
+</div>
+<div id="subSakai" class="fly" aria-hidden="true"></div>
+<script src="demo/data.js" defer></script>
+<script src="demo/ext/messages.js" defer></script>
+<script src="demo/shim.js" defer></script>
+<script src="motion.js" defer></script>
+<script src="install.js" defer></script>
+<script src="site.js" defer></script>
 </body>
 </html>

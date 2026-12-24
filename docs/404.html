@@ -1,86 +1,40 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ja">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>404 - ページが見つかりません | Comfortable Sakai</title>
-    <meta name="description" content="お探しのページが見つかりませんでした。Comfortable Sakaiのホームページに戻ってください。">
-    <link rel="stylesheet" href="styles.css">
-    <link rel="icon" href="../public/img/icon16.png" type="image/png">
-    <style>
-        .error-page {
-            min-height: 100vh;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
-            text-align: center;
-            padding: 2rem;
-        }
-        
-        .error-content {
-            max-width: 500px;
-        }
-        
-        .error-code {
-            font-size: 8rem;
-            font-weight: 800;
-            line-height: 1;
-            margin-bottom: 1rem;
-            opacity: 0.8;
-        }
-        
-        .error-title {
-            font-size: 2rem;
-            margin-bottom: 1rem;
-        }
-        
-        .error-description {
-            font-size: 1.2rem;
-            margin-bottom: 2rem;
-            opacity: 0.9;
-        }
-        
-        .error-actions {
-            display: flex;
-            gap: 1rem;
-            justify-content: center;
-            flex-wrap: wrap;
-        }
-        
-        @media (max-width: 480px) {
-            .error-code {
-                font-size: 6rem;
-            }
-            
-            .error-title {
-                font-size: 1.5rem;
-            }
-            
-            .error-actions {
-                flex-direction: column;
-                align-items: center;
-            }
-        }
-    </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<base href="/comfortable-NU/">
+<title>ページが見つかりません｜Comfortable NU</title>
+<meta name="description" content="お探しのページは見つかりませんでした。">
+<link rel="icon" href="Image/128.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=LINE+Seed+JP:wght@400;700;800&display=swap">
+<link rel="stylesheet" href="demo/ext/css/comfortable-nu.css">
+<link rel="stylesheet" href="site.css">
 </head>
-<body>
-    <div class="error-page">
-        <div class="error-content">
-            <div class="error-code">404</div>
-            <h1 class="error-title">ページが見つかりません</h1>
-            <p class="error-description">
-                お探しのページは移動または削除された可能性があります。<br>
-                以下のリンクからホームページに戻ってください。
-            </p>
-            <div class="error-actions">
-                <a href="index.html" class="btn btn-primary">ホームページに戻る</a>
-                <a href="https://github.com/rozwer/comfortable-NU" class="btn btn-secondary" target="_blank">
-                    GitHubを見る
-                </a>
-            </div>
-        </div>
+<body class="plain">
+<a class="skip" href="/comfortable-NU/404.html#main">本文へ</a>
+<header class="top"><a class="brand" href="/comfortable-NU/index.html"><img src="Image/128.png" alt="" width="28" height="28">Comfortable NU</a></header>
+<div class="body">
+  <nav id="toolMenu" aria-label="ページ">
+    <ul>
+      <li><a href="/comfortable-NU/index.html"><i class="fa fa-home"></i>はじめに</a></li>
+      <li><a href="/comfortable-NU/privacy.html"><i class="fa fa-lock"></i>プライバシー</a></li>
+      <li><a href="/comfortable-NU/terms.html"><i class="fa fa-file-text-o"></i>利用規約</a></li>
+      <li><a href="/comfortable-NU/contact.html"><i class="fa fa-envelope-o"></i>お問い合わせ</a></li>
+    </ul>
+  </nav>
+  <main id="main">
+    <div class="doc">
+      <h1>ページが見つかりません</h1>
+      <p>移動したか、なくなったページです。<a href="/comfortable-NU/index.html">はじめのページ</a>へ戻ってください。</p>
     </div>
+    <footer>
+      <p><a href="privacy.html">プライバシーポリシー</a><a href="terms.html">利用規約</a><a href="contact.html">お問い合わせ</a><a href="https://github.com/rozwer/comfortable-NU">GitHub</a><a href="https://github.com/rozwer/comfortable-NU/releases">リリースノート</a></p>
+      <p>作者 Rio Ishii（名古屋大学）。京都大学の <a href="https://github.com/comfortable-panda/ComfortablePandATS">Comfortable PandA</a> をもとにしています。<a href="https://github.com/rozwer/comfortable-NU/blob/master/LICENSE">Apache-2.0</a></p>
+    </footer>
+  </main>
+</div>
 </body>
 </html>

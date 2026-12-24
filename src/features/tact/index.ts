@@ -3,7 +3,10 @@
  * メモ機能とフォルダ機能をTACTポータルに統合
  */
 
-import { MemoUI } from './memo-ui';
+import { OPEN_SYLLABUS, SyllabusUI } from '../syllabus/syllabus-ui';
+import { BinderUI } from './binder-ui';
+import { icon } from '../shared/icons';
+import { MemoRequest, MemoUI, OPEN_MEMO, OPEN_NOTICE } from './memo-ui';
 import { FolderUI } from './folder-ui';
 import { TACT_HOSTNAME } from '../../constant';
 
@@ -39,10 +42,11 @@ export const addCustomToolTab = (
     // 新しいタブのHTML要素を作成
     const newTab = document.createElement('li');
     newTab.className = 'cs-custom-tab'; // カスタムスタイル用のクラス
+    if (tabName === 'エクスプローラー') newTab.dataset.tool = 'folder';
     
     const tabLink = document.createElement('a');
     tabLink.className = 'Mrphs-toolsNav__menuitem--link';
-    tabLink.href = 'javascript:void(0);'; // JavaScriptで処理するため、リンク先はなし
+    tabLink.href = '#';
     tabLink.title = title;
     
     // アイコン要素
@@ -65,7 +69,7 @@ export const addCustomToolTab = (
     newTab.appendChild(tabLink);
     
     // クリックイベントを追加
-    tabLink.addEventListener('click', clickHandler);
+    tabLink.addEventListener('click', event => { event.preventDefault(); clickHandler(); });
     
     // 展開/折りたたみボタンの前に挿入
     const toggleLi = document.querySelector('#toolsNav-toggle-li');
@@ -99,6 +103,8 @@ export const showTabContent = (title: string, content: string | HTMLElement): vo
     // モーダルコンテナを作成
     const modalContainer = document.createElement('div');
     modalContainer.className = 'cs-tact-modal';
+    modalContainer.setAttribute('role', 'dialog');
+    modalContainer.setAttribute('aria-label', title);
 
     // モーダルのヘッダー
     const modalHeader = document.createElement('div');
@@ -109,7 +115,8 @@ export const showTabContent = (title: string, content: string | HTMLElement): vo
     modalHeader.appendChild(modalTitle);
 
     const closeButton = document.createElement('button');
-    closeButton.textContent = '×';
+    closeButton.innerHTML = icon('close');
+    closeButton.setAttribute('aria-label', '閉じる');
     closeButton.className = 'cs-tact-modal-close';
     closeButton.addEventListener('click', () => overlay.remove());
     modalHeader.appendChild(closeButton);
@@ -132,65 +139,35 @@ export const showTabContent = (title: string, content: string | HTMLElement): vo
     document.body.appendChild(overlay);
 };
 
-/**
- * CSSファイルを動的に読み込む
- */
-function loadCSS(href: string): void {
-    const link = document.createElement('link');
-    link.rel = 'stylesheet';
-    link.href = href;
-    document.head.appendChild(link);
-}
+/** エクスプローラーを開く。noticeKey を渡すと、そのお知らせを見せる。 */
+const openFolder = (noticeKey?: string): void => {
+    const container = document.createElement('div');
+    container.className = 'folder-ui-container';
+    new FolderUI(container, noticeKey);
+    showTabContent('フォルダ・ファイル管理', container);
+};
 
-/**
- * フォルダ機能タブを追加
- */
+const showMemo = (request?: MemoRequest): void => showTabContent('講義メモ', new MemoUI(request).element);
+
 export const addFolderTab = (): void => {
-    // フォルダ機能用のCSSを読み込み（無効化）
-    // const cssPath = chrome.runtime.getURL('css/folder-styles-new.css');
-    // loadCSS(cssPath);
-
-    // フォルダタブを追加
-    addCustomToolTab(
-        'フォルダ',
-        'icon-sakai--sakai-resources',
-        'フォルダ・ファイル管理',
-        () => {
-            // フォルダUI用のコンテナを作成
-            const folderContainer = document.createElement('div');
-            folderContainer.className = 'folder-ui-container';
-            
-            // FolderUIクラスのインスタンスを作成（コンストラクタで初期化される）
-            new FolderUI(folderContainer);
-            
-            // モーダルに表示
-            showTabContent('📁 フォルダ・ファイル管理', folderContainer);
-        }
-    );
+    addCustomToolTab('エクスプローラー', 'icon-sakai--sakai-resources', 'エクスプローラー', () => openFolder());
+    document.addEventListener(OPEN_NOTICE, event => openFolder((event as CustomEvent<string>).detail));
 };
 
-/**
- * メモ機能タブを追加
- */
 export const addMemoTab = (): void => {
-    // メモ機能用のCSSを読み込み
-    const cssPath = chrome.runtime.getURL('css/memo-styles.css');
-    loadCSS(cssPath);
-
-    // メモタブを追加
-    addCustomToolTab(
-        'メモ',
-        'icon-sakai--sakai-assignment-grades',
-        '講義メモ管理',
-        () => {
-            const memoUI = new MemoUI();
-            const content = memoUI.createMemoTabContent();
-            showTabContent('📝 講義メモ管理', content);
-        }
-    );
+    addCustomToolTab('メモ', 'icon-sakai--sakai-assignment-grades', '講義メモ', () => showMemo());
+    document.addEventListener(OPEN_MEMO, event => showMemo((event as CustomEvent<MemoRequest>).detail));
 };
 
+export const addSyllabusTab = (): void => {
+    const show = (siteId?: string) => showTabContent('シラバス', new SyllabusUI(siteId).element);
+    addCustomToolTab('シラバス', 'icon-sakai--sakai-syllabus', 'シラバス', () => show());
+    document.addEventListener(OPEN_SYLLABUS, event => show((event as CustomEvent<string>).detail));
+};
 
+export const addBinderTab = (): void => {
+    addCustomToolTab('バインダー', 'icon-sakai--sakai-lessonbuildertool', '授業の回ごとの資料・課題・お知らせ・メモ', () => showTabContent('バインダー', new BinderUI().element));
+};
 
 /**
  * すべてのTACTカスタム機能を初期化
@@ -205,6 +182,7 @@ export const initializeTactFeatures = (): void => {
     
     // フォルダ機能を追加（メモの後、掲示板の前に配置）
     addFolderTab();
+    addBinderTab();
+    addSyllabusTab();
     
-    console.log('TACT Portal カスタム機能が初期化されました');
 };

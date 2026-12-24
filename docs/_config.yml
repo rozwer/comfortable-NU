@@ -1,10 +1,10 @@
-url: "https://kyoto-u.github.io/comfortable-sakai"
-baseurl: "/comfortable-sakai"
+url: "https://rozwer.github.io"
+baseurl: "/comfortable-NU"
 
 # Site settings
-title: "Comfortable Sakai"
-description: "Sakai LMSのユーザーエクスペリエンスを向上させるブラウザ拡張機能"
-author: "Kazuki Takeda, Shoji Kajita"
+title: "Comfortable NU"
+description: "名古屋大学のTACTに課題一覧と時間割を足すChrome拡張"
+author: "Kazuki Takeda, Shoji Kajita, rozwer"
 
 # Build settings
 markdown: kramdown

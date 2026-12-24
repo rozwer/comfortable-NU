@@ -1,6 +1,7 @@
 import { Memo, MemoEntry } from "./types";
 import { Course } from "../../course/types";
 import { CurrentTime } from "../../../constant";
+import { dismissalTime } from "../../merge/dismissal";
 
 /**
  * -----------------------------------------------------------------
@@ -24,7 +25,7 @@ export const decodeMemoFromArray = (data: Array<any>): Array<Memo> => {
         const entries: Array<MemoEntry> = [];
         for (const e of memo.entries) {
             const entry = new MemoEntry(e.id, e.title, e.dueTime, e.hasFinished, e.checkTimestamp || null);
-            if (entry.getDueDateTimestamp > CurrentTime) entries.push(entry);
+            if (entry.getDueDateTimestamp > CurrentTime || dismissalTime(entry.checkTimestamp) > Date.now()) entries.push(entry);
         }
         memos.push(new Memo(course, entries));
     }

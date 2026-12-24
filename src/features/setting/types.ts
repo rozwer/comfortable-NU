@@ -5,11 +5,13 @@ type AppInfo = {
     hostname: string;
     currentTime: number;
     useDarkTheme: boolean;
+    /** ダークテーマの時、TACT のページも暗くする */
+    darkTact: boolean;
 };
 
 export type FetchTime = {
-    assignment: number | undefined;
-    quiz: number | undefined;
+    assignment: number | null | undefined;
+    quiz: number | null | undefined;
 };
 
 type CacheInterval = {
@@ -30,6 +32,8 @@ type DisplayOption = {
     showLateAcceptedEntry: boolean;
     hideUnpublishedAssignments: boolean;
     overlayFullScreen: boolean;
+    /** 複数の資料を ZIP にまとめて保存する。オフなら選んだフォルダへそのまま保存する */
+    downloadAsZip: boolean;
 };
 
 /**
@@ -72,17 +76,13 @@ type CSColor = {
     timetableOther: string;
 };
 
-const CSTheme = {
-    light: { textColor: "#464646", bgColor: "#cacaca", dateColor: "#b01011" },
-    dark: { textColor: "#d4d4d4", bgColor: "#555555", dateColor: "#ff7475" },
-};
-
 export class Settings {
     appInfo: AppInfo = {
         version: VERSION,
         hostname: window.location.hostname,
         currentTime: CurrentTime,
         useDarkTheme: false,
+        darkTact: false,
     };
     fetchTime: FetchTime = {
         assignment: undefined,
@@ -97,6 +97,7 @@ export class Settings {
         showLateAcceptedEntry: false,
         hideUnpublishedAssignments: true,
         overlayFullScreen: false,
+        downloadAsZip: false,
     };
     calendarSyncOption: CalendarSyncOption = {
         autoSyncEnabled: true,
@@ -125,17 +126,5 @@ export class Settings {
 
     setTheme(useDark: boolean) {
         this.appInfo.useDarkTheme = useDark;
-    }
-
-    getTextColor() {
-        return this.appInfo.useDarkTheme ? CSTheme.dark.textColor : CSTheme.light.textColor;
-    }
-
-    getBgColor() {
-        return this.appInfo.useDarkTheme ? CSTheme.dark.bgColor : CSTheme.light.bgColor;
-    }
-
-    getDateColor() {
-        return this.appInfo.useDarkTheme ? CSTheme.dark.dateColor : CSTheme.light.dateColor;
     }
 }

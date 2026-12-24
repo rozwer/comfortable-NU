@@ -61,6 +61,19 @@ export function SettingsTab(props: { onSettingsChange: (change: SettingsChange) 
                     })
                 }
             />
+            {settings.appInfo.useDarkTheme && (
+                <TranslatedBooleanItem
+                    descriptionTag="settings_dark_tact"
+                    value={settings.appInfo.darkTact}
+                    onChange={(v) =>
+                        props.onSettingsChange({
+                            type: "boolean",
+                            id: "appInfo.darkTact",
+                            newValue: v
+                        })
+                    }
+                />
+            )}
 
             <TranslatedBooleanItem
                 descriptionTag="settings_display_late_submit_assignment"
@@ -103,6 +116,17 @@ export function SettingsTab(props: { onSettingsChange: (change: SettingsChange) 
                     })
                 }
             />
+            {"showDirectoryPicker" in globalThis && <TranslatedBooleanItem
+                descriptionTag="settings_download_as_zip"
+                value={settings.miniSakaiOption.downloadAsZip}
+                onChange={(v) =>
+                    props.onSettingsChange({
+                        type: "boolean",
+                        id: "miniSakaiOption.downloadAsZip",
+                        newValue: v
+                    })
+                }
+            />}
             <TranslatedNumberItem
                 descriptionTag="settings_assignment_cache"
                 value={settings.cacheInterval.assignment}

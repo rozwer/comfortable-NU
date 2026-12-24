@@ -24,7 +24,8 @@ describe("getFetchTime(showCompleted)", () => {
             showCompletedEntry: true,
             showLateAcceptedEntry: false,
             hideUnpublishedAssignments: true,
-            overlayFullScreen: false
+            overlayFullScreen: false,
+            downloadAsZip: false
         };
         settings.appInfo.currentTime = 100;
         const input: Array<EntryProtocol> = [
@@ -42,7 +43,8 @@ describe("getFetchTime(showCompleted)", () => {
             showCompletedEntry: true,
             showLateAcceptedEntry: true,
             hideUnpublishedAssignments: true,
-            overlayFullScreen: false
+            overlayFullScreen: false,
+            downloadAsZip: false
         };
         settings.appInfo.currentTime = 100;
         const input: Array<EntryProtocol> = [
@@ -60,7 +62,8 @@ describe("getFetchTime(showCompleted)", () => {
             showCompletedEntry: true,
             showLateAcceptedEntry: false,
             hideUnpublishedAssignments: true,
-            overlayFullScreen: false
+            overlayFullScreen: false,
+            downloadAsZip: false
         };
         settings.appInfo.currentTime = 100;
         const input: Array<EntryProtocol> = [
@@ -78,7 +81,8 @@ describe("getFetchTime(showCompleted)", () => {
             showCompletedEntry: true,
             showLateAcceptedEntry: true,
             hideUnpublishedAssignments: true,
-            overlayFullScreen: false
+            overlayFullScreen: false,
+            downloadAsZip: false
         };
         settings.appInfo.currentTime = 100;
         const input: Array<EntryProtocol> = [
@@ -96,7 +100,8 @@ describe("getFetchTime(showCompleted)", () => {
             showCompletedEntry: true,
             showLateAcceptedEntry: false,
             hideUnpublishedAssignments: true,
-            overlayFullScreen: false
+            overlayFullScreen: false,
+            downloadAsZip: false
         };
         settings.appInfo.currentTime = 500;
         const input: Array<EntryProtocol> = [
@@ -114,7 +119,8 @@ describe("getFetchTime(showCompleted)", () => {
             showCompletedEntry: true,
             showLateAcceptedEntry: true,
             hideUnpublishedAssignments: true,
-            overlayFullScreen: false
+            overlayFullScreen: false,
+            downloadAsZip: false
         };
         settings.appInfo.currentTime = 500;
         const input: Array<EntryProtocol> = [
@@ -132,7 +138,8 @@ describe("getFetchTime(showCompleted)", () => {
             showCompletedEntry: true,
             showLateAcceptedEntry: true,
             hideUnpublishedAssignments: true,
-            overlayFullScreen: false
+            overlayFullScreen: false,
+            downloadAsZip: false
         };
         settings.appInfo.currentTime = 500;
         const input: Array<EntryProtocol> = [

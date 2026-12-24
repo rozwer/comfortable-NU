@@ -1,69 +1,12 @@
-/**
- * Google Calendarとの同期機能用型定義
- * 課題・クイズデータのカレンダー同期に関するインターフェース
- */
-/**
- * Google Calendar同期機能の型定義
- * カレンダー同期に関するインターフェースとデータ型
- */
-// Type definitions for Google Calendar sync functionality
+/** カレンダー同期で、画面と background がやり取りする形 */
+export interface GoogleAccount { id: string; email: string; name: string; picture: string }
 
-export interface GoogleAccount {
-  id: string;
-  email: string;
-  name: string;
-  picture: string;
-  verified_email?: boolean;
-}
+/** due はミリ秒。done は提出済み */
+export interface CalendarItem { type: "assignment" | "quiz"; id: string; title: string; due: number; course: string; courseId: string; url: string; done: boolean }
 
-export interface SyncResult {
-  assignments: SyncItem[];
-  quizzes: SyncItem[];
-  errors: SyncError[];
-}
+/** courses: 種類ごとに、最新の内容を取れた講義。missed: 取れなかった講義の数 */
+export interface Collected { items: CalendarItem[]; courses: Record<CalendarItem["type"], string[]>; missed: number }
 
-export interface SyncItem {
-  title: string;
-  success: boolean;
-  eventId?: string;
-}
+export interface SyncResult { added: number; changed: number; removed: number; failed: number; missed: number; reason?: string }
 
-export interface SyncError {
-  type: 'assignment' | 'quiz';
-  title: string;
-  error: string;
-}
-
-export interface CalendarEvent {
-  summary: string;
-  description: string;
-  start: {
-    dateTime: string;
-    timeZone: string;
-  };
-  end: {
-    dateTime: string;
-    timeZone: string;
-  };
-  reminders: {
-    useDefault: boolean;
-    overrides: Array<{
-      method: string;
-      minutes: number;
-    }>;
-  };
-}
-
-export interface ChromeMessage {
-  action: string;
-  data?: any;
-  token?: string;
-}
-
-export interface ChromeResponse {
-  success: boolean;
-  token?: string;
-  accounts?: GoogleAccount[];
-  result?: SyncResult;
-  error?: string;
-}
+export interface ChromeResponse { success: boolean; account?: GoogleAccount; unavailable?: "setup" | "file"; native?: boolean; result?: SyncResult; error?: string; login?: boolean }

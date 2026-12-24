@@ -2,6 +2,7 @@
  * 授業資料追加・編集用のダイアログコンポーネント
  * 授業資料の名前とURLを入力・編集するモーダルUI
  */
+import { icon } from "../features/shared/icons";
 import React, { useState, useEffect, useCallback } from 'react';
 import { Material } from '../features/entity/material/types';
 import { useTranslation } from './helper';
@@ -110,7 +111,7 @@ export const AddMaterialDialog: React.FC<AddMaterialDialogProps> = ({
       <div className="cs-material-dialog-modal">
         <div className="cs-material-dialog-header">
           <h3>{material ? titleEdit : titleAdd}</h3>
-          <button className="cs-material-dialog-close-button" onClick={onClose}>✕</button>
+          <button className="cs-material-dialog-close-button" onClick={onClose} dangerouslySetInnerHTML={{ __html: icon("close") }} />
         </div>
         
         <div className="cs-material-dialog-content">

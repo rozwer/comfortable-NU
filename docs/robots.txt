@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://kyoto-u.github.io/comfortable-sakai/sitemap.xml
+Sitemap: https://rozwer.github.io/comfortable-NU/sitemap.xml
