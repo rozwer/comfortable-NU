@@ -367,6 +367,17 @@
 }
 
 .cs-tt .cs-tt-syllabus:not(#_) { margin: 3px 0 0; padding: 0; border: 0; background: none; color: var(--cnu-link); font-size: 11px; font-weight: normal; line-height: 1.6; text-decoration: underline; cursor: pointer; }
+/* スマホの幅でも、横に動かさずに1週間が見えるようにする */
+@media (max-width: 760px) { .cs-tt-table { min-width: 0; } }
+@media (max-width: 640px) {
+    .cs-tt-table th { padding: 5px 0; font-size: 12px; }
+    .cs-tt-table th:first-child { width: 32px; }
+    .cs-tt-table th > span { font-size: 9px; }
+    .cs-tt .cs-tt-table .cs-tt-course { padding: 4px 2px; font-size: 9px; line-height: 1.35; }
+    .cs-tt-table .cs-tt-course strong { font-size: 11px; }
+    .cs-tt-table .cs-tt-note { letter-spacing: -.04em; word-break: keep-all; }
+    .cs-tt .cs-tt-table .cs-tt-syllabus:not(#_) { font-size: 9.5px; white-space: nowrap; }
+}
 .cs-tt-design { padding-bottom: 10px; border-bottom: 1px solid var(--cnu-border); }
 .cs-tt-option { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 36px; font-size: 13px; }
 .cs-tt-option > span:first-child { flex: 0 0 72px; color: var(--cnu-muted); }
