@@ -6,7 +6,7 @@
  * Category   : 機能拡張
  * -----------------------------------------------------------------
  */
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useTranslation, useTranslationArgsDeps, useTranslationDeps } from "./helper";
 import { Settings } from "../features/setting/types";
 
@@ -344,13 +344,25 @@ function NumberItem(props: {
     value: number;
     onChange: (newValue: number) => void;
 }) {
+    // 打ち直す途中の空欄や負の数は保存しない。保存すると、取り置きが効かなくなる。
+    const [text, setText] = useState(String(props.value));
+    // 打っている間は、先に打った分の保存が終わっても欄を書き戻さない。
+    const editing = useRef(false);
+    useEffect(() => { if (!editing.current) setText(String(props.value)); }, [props.value]);
     return (
         <SettingsItem description={props.description} display={props.display ?? true}>
             <input
                 type="number"
+                min={0}
                 className="cp-settings-inputbox"
-                value={props.value}
-                onChange={(ev) => props.onChange(parseInt(ev.target.value))}
+                value={text}
+                onChange={(ev) => {
+                    setText(ev.target.value);
+                    const value = parseInt(ev.target.value);
+                    if (Number.isFinite(value) && value >= 0) props.onChange(value);
+                }}
+                onFocus={() => { editing.current = true; }}
+                onBlur={() => { editing.current = false; setText(String(props.value)); }}
             ></input>
         </SettingsItem>
     );

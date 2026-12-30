@@ -1,6 +1,6 @@
 /** シラバスの画面。左で自分の講義を選ぶと、右にシラバスが出る。 */
 import { createLogger } from "../../utils/logger";
-import { linksIn } from "../tact/memo";
+import { LINK } from "../tact/memo";
 import { openMemo } from "../tact/memo-ui";
 import { facts, make, Reader, section } from "../tact/reader";
 import { Course, currentTerm, inTerm, normalizeTerm, readCourses } from "../tact/timetable-data";
@@ -11,20 +11,20 @@ export const OPEN_SYLLABUS = "cnu-open-syllabus";
 export const openSyllabus = (siteId: string) => document.dispatchEvent(new CustomEvent(OPEN_SYLLABUS, { detail: siteId }));
 
 /** 文中の URL をリンクにする */
-function linked(text: string): HTMLElement {
+export function linked(text: string): HTMLElement {
     const element = make("div", "cs-reader-text cs-syllabus-text");
-    let rest = text;
-    linksIn(text).forEach(url => {
-        const at = rest.indexOf(url);
-        if (at < 0) return;
+    let last = 0;
+    // 出てきた位置で区切る。同じ URL が 2 回あっても、別の URL の前半と同じでも、その場所に付く。
+    for (const match of Array.from(text.matchAll(LINK))) {
+        const url = match[0], at = match.index ?? 0;
         const link = make("a", "", url) as HTMLAnchorElement;
         link.href = url;
         link.target = "_blank";
         link.rel = "noopener noreferrer";
-        element.append(rest.slice(0, at), link);
-        rest = rest.slice(at + url.length);
-    });
-    element.append(rest);
+        element.append(text.slice(last, at), link);
+        last = at + url.length;
+    }
+    element.append(text.slice(last));
     return element;
 }
 

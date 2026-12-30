@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 import { codeOf, fetchPage, linksTo, parseSyllabus } from "../features/syllabus/syllabus";
+import { linked } from "../features/syllabus/syllabus-ui";
 
 const row = (label: string, value: string) => `<tr><td class="label_kougi">${label}</td><td class="line_y_label"></td><td class="kougi">${value}</td></tr><tr><td class="line_x" colspan="3"></td></tr>`;
 
@@ -25,4 +26,10 @@ test("シラバスを読み、よく見る項目を先に出す", () => {
 test("シラバス以外のページは取りに行かない", async () => {
     await expect(fetchPage("../secret.html")).rejects.toThrow("シラバス以外");
     await expect(fetchPage("//evil.example/a.html")).rejects.toThrow("シラバス以外");
+});
+
+test("本文の URL は、出てきた場所ごとにリンクにする", () => {
+    const element = linked("資料 https://a.jp/x/y と https://a.jp/x/y 、トップ https://a.jp/x です");
+    expect(Array.from(element.querySelectorAll("a"), link => link.getAttribute("href"))).toEqual(["https://a.jp/x/y", "https://a.jp/x/y", "https://a.jp/x"]);
+    expect(element.textContent).toBe("資料 https://a.jp/x/y と https://a.jp/x/y 、トップ https://a.jp/x です");
 });

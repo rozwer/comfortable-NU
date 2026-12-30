@@ -16,16 +16,26 @@ const LINKS = '.portletBody a[href*="itemReference=/announcement/msg/"]';
 let showArchived = false;
 
 const plain = (text: string | null | undefined) => (text ?? "").replace(/\s+/g, " ").trim();
-const minuteOf = (time: number) => {
-    const d = new Date(time);
-    return [d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes()].join("-");
+const TOKYO = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Tokyo", hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" });
+/** お知らせの日時を、端末の時間帯と日本時間で表す。 */
+const minutesOf = (time: number): string[] => {
+    const d = new Date(time), tokyo: Record<string, number> = {};
+    TOKYO.formatToParts(d).forEach(({ type, value }) => { tokyo[type] = Number(value); });
+    return [
+        [d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes()].join("-"),
+        [tokyo.year, tokyo.month, tokyo.day, tokyo.hour, tokyo.minute].join("-"),
+    ];
 };
 
 /** 本文の画面の URL には ID が残らないので、題と日時で探す。決めきれない時は何も返さない。 */
 export function findNotice(notices: any[], title: string, text: string, siteId?: string, exact = false): any | undefined {
     const same = notices.filter(notice => plain(notice.title) === plain(title));
     const dates = new Set((text.match(/\d{4}\/\d{1,2}\/\d{1,2} \d{1,2}:\d{2}/g) ?? []).map(date => date.split(/\D/).map(Number).join("-")));
-    const dated = same.filter(notice => dates.has(minuteOf(Number(notice.createdOn))));
+    const at = (zone: number) => same.filter(notice => dates.has(minutesOf(Number(notice.createdOn))[zone]));
+    // まず端末の時間帯で照らす。日本時間でない端末では、TACT が出す日本時間の日時と合わない。
+    // その時は、取り直した一覧で探す時に限って、日本時間で照らす。取り置きには開いているお知らせがまだ無いことがあり、偶然合った別のものを選びかねない。
+    let dated = at(0);
+    if (!dated.length && !exact) dated = at(1);
     if (dated.length === 1) return dated[0];
     // 取り置きには、いま開いている新しい方がまだ無いことがある。題だけで決めると、前の同名のお知らせを既読にしてしまう。
     if (!dated.length && exact) return undefined;

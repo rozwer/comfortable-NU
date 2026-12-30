@@ -4,7 +4,7 @@
  * 右クリックでメニュー、スペースでプレビュー、列名で並べ替え。
  */
 import { icon } from '../shared/icons';
-import { ContentFile, DownloadProgress, TreeNode, downloadFiles, withExtension } from '../shared/tree-ui';
+import { ContentFile, DownloadProgress, TreeNode, downloadFiles, saveName, withExtension } from '../shared/tree-ui';
 import {
     NussDetail, NussDetails, PersonalEntry, SavedFiles, addToPersonal, createPersonalFolder, isNuss, isSaved, loadAllCourses, loadLinkedCourses,
     loadNussDetails, loadPersonal, loadSaved, lookUpNuss, markSaved, movePersonal, nussKey, personalTree, removePersonal, renamePersonal,
@@ -537,7 +537,7 @@ export class Explorer {
             const { node } = item;
             if (isFolder(item)) item.children.forEach(child => add(child, item === this.root ? dir : dir + dirName(node.name)));
             else if (node.url && !files.has(item.key)) {
-                files.set(item.key, { url: node.url, filename: node.name, webLinkUrl: node.webLinkUrl, dir, node });
+                files.set(item.key, { url: node.url, filename: saveName(node), webLinkUrl: node.webLinkUrl, dir, node });
             }
         };
         items.forEach(item => {
