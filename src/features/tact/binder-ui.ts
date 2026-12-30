@@ -3,7 +3,7 @@ import { fetchCourse } from "../api/fetch";
 import { getStoredSettings } from "../setting/getSetting";
 import { icon } from "../shared/icons";
 import { chooseSaveTarget } from "../shared/save";
-import { downloadFiles, fetchFile, TreeNode, withExtension } from "../shared/tree-ui";
+import { downloadFiles, fetchFile, hasExtension, saveName, TreeNode, withExtension } from "../shared/tree-ui";
 import { createLogger } from "../../utils/logger";
 import { isAllowed, loadSyllabus } from "../syllabus/syllabus";
 import { openSyllabus } from "../syllabus/syllabus-ui";
@@ -536,7 +536,7 @@ export class BinderUI {
         await this.run("保存", async signal => {
             const count = await downloadFiles(files.map(({ key, data }) => {
                 const no = place.get(key) ?? 0;
-                return { node: data, url: data.url!, webLinkUrl: data.webLinkUrl, filename: data.name, dir: `${safe(this.course!.title)}/${no ? `第${String(no).padStart(2, "0")}回` : "講義全体"}/` };
+                return { node: data, url: data.url!, webLinkUrl: data.webLinkUrl, filename: saveName(data), dir: `${safe(this.course!.title)}/${no ? `第${String(no).padStart(2, "0")}回` : "講義全体"}/` };
             }), {
                 signal,
                 onProgress: ({ index, total, name }) => { this.status.textContent = `保存しています… ${index + 1}/${total}　${name}`; },
@@ -550,7 +550,7 @@ export class BinderUI {
     private bindable = ({ data }: Item<TreeNode>): boolean => {
         const found = this.nuss[nussKey(data) ?? ""];
         const name = withExtension(data.name, found?.name ?? data.original);
-        return canBind(name) || isNuss(data) && !found && name === data.name && !/\.[a-z0-9]{1,5}$/i.test(name);
+        return canBind(name) || isNuss(data) && !found && name === data.name && !hasExtension(name);
     };
 
     /** 印を付けた回の PDF と画像を、1 冊の PDF にまとめる */

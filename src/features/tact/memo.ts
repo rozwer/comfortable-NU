@@ -25,7 +25,8 @@ const OLD_KEY = "tact-lecture-notes";
 const EMPTY: Store = { notes: {} };
 
 export const titleOf = (memo: Memo) => memo.text.split("\n").map(line => line.trim()).find(Boolean) ?? "新しいメモ";
-export const linksIn = (text: string) => Array.from(new Set(text.match(/https?:\/\/[^\s<>"「」『』（）、。]+/g) ?? []));
+export const LINK = /https?:\/\/[^\s<>"「」『』（）、。]+/g;
+export const linksIn = (text: string) => Array.from(new Set(text.match(LINK) ?? []));
 
 /** 以前の形のメモ。リンクは別の欄だったので、本文の末尾へ「題 URL」の行で移す。 */
 export function fromOld(list: unknown): Memo[] {

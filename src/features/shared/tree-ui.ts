@@ -41,8 +41,9 @@ export interface ContentFile { url: string; filename: string; webLinkUrl?: strin
 // ユーティリティ
 // ---------------------------------------------------------------------------
 
+/** NUSS の共有リンクか。名前に NUSS のホスト名が入っているだけの TACT の資料は含めない。 */
 export function isNussLink(url: string): boolean {
-    return url.includes('nuss.nagoya-u.ac.jp') || url.includes('https%3A__nuss.nagoya-u.ac.jp');
+    return nussDownloadUrl(undefined, url) !== undefined;
 }
 
 /** /content/group/講義ID のような、講義の資料より上のフォルダを外す。利用者が付けた名前では決めない。 */
@@ -96,9 +97,29 @@ export async function fetchFile(file: ContentFile, { signal, onBytes }: FetchOpt
     return { data: new Blob(parts), filename: file.filename };
 }
 
-const EXTENSION = /\.[A-Za-z0-9]{1,5}$/;
-export const withExtension = (title: string, original = '') =>
-    EXTENSION.test(title) ? title : title + (EXTENSION.exec(original)?.[0] || '');
+/** よくある拡張子。題の末尾がこのどれかなら、拡張子が付いていると見る。「講義資料 Ver.3」の「.3」や「Dr.Ito」の「.Ito」は拡張子ではない。 */
+const EXTENSIONS = new Set((
+    'pdf doc docx docm dot dotx ppt pptx pptm pps ppsx xls xlsx xlsm csv tsv txt md rtf tex bib sty cls odt ods odp pages numbers key epub ' +
+    'zip 7z gz tgz tar bz2 xz rar lzh png jpg jpeg gif webp bmp svg tif tiff heic ico psd ai eps ps ' +
+    'mp4 m4v mov webm mkv avi wmv mp3 m4a wav flac ogg aac html htm css json xml yaml yml ini log dat mat sav sql db ' +
+    'c h cpp hpp cc java py ipynb js ts rb m r s asm v sv vhd vhdl sh bat go rs kt swift php pl lua f f90 jl nb ' +
+    'exe dmg iso apk jar dwg dxf stl step stp'
+).split(' '));
+export const hasExtension = (name: string) => EXTENSIONS.has(/\.([A-Za-z0-9]+)$/.exec(name)?.[1].toLowerCase() ?? '');
+/** 題に拡張子が無ければ、元のファイル名（original）の拡張子を付ける。 */
+export function withExtension(title: string, original = ''): string {
+    const ext = /\.[A-Za-z0-9]{1,5}$/.exec(original)?.[0] ?? '';
+    return hasExtension(title) || title.toLowerCase().endsWith(ext.toLowerCase()) ? title : title + ext;
+}
+
+/**
+ * 保存する時の名前。題に拡張子が無ければ、TACT に置かれたファイルの名前（URL の末尾）から付ける。
+ * NUSS などリンクの資料は、TACT 側に実物の名前が無い。取得した時に NUSS 側のファイル名から付ける（fetchFile）。
+ */
+export function saveName(node: TreeNode): string {
+    const file = (node.url ?? '').split(/[?#]/)[0].split('/').pop() ?? '';
+    return node.webLinkUrl || /^https?(:|%3A)/i.test(file) ? node.name : withExtension(node.name, file);
+}
 
 interface DownloadOptions {
     signal?: AbortSignal;
@@ -135,7 +156,8 @@ export async function downloadFiles(files: ContentFile[], { signal, onProgress, 
 
     if (failed.length) {
         const message = `${failed.length}件を保存できませんでした。\n` + failed.map(({ file, reason }) => `・${file.filename}（${reason}）`).join('\n');
-        const pages = failed.map(({ file }) => file.webLinkUrl).filter((url): url is string => !!url);
+        // リンク先は先生が決めた値なので、Web ページだけを開く。
+        const pages = failed.map(({ file }) => file.webLinkUrl).filter((url): url is string => /^https?:\/\//i.test(url ?? ''));
         if (!pages.length) alert(message);
         else if (confirm(message + '\n\n元のページを別タブで開きますか？')) pages.forEach(url => window.open(url, '_blank', 'noopener'));
     }

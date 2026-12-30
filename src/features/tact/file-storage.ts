@@ -77,7 +77,10 @@ export class FileStorage {
         return `${FileStorage.STORAGE_KEY_PREFIX}-${this.currentSiteId}`;
     }
 
-    /** 同じフォルダに同じ名前のものがあれば、2 つ目からは道筋の名前を ID に足して分ける。1 つ目は、前に変えた名前を引き継げるよう元の ID のまま。 */
+    /**
+     * 同じフォルダに同じ名前のものがあれば、2 つ目からは道筋の名前を ID に足して分ける。1 つ目は、前に変えた名前を引き継げるよう元の ID のまま。
+     * 前に取り込んだものは URL で見分け、先生が TACT で名前を変えても元の ID のままにする。付けた表示名も、自分のフォルダからのリンクも切れない。
+     */
     createNodes(items: any[]): FileSystemNode[] {
         const groups = new Map<string, any[]>();
         items.forEach(item => { const id = this.generateId(item); groups.set(id, [...(groups.get(id) ?? []), item]); });
@@ -88,7 +91,7 @@ export class FileStorage {
             const taken = new Set<string>();
             same.forEach(item => {
                 const old = known.get(item.url);
-                if (!item.url || !old || taken.has(old) || old !== id && !old.startsWith(`${id}#`)) return;
+                if (!item.url || !old || taken.has(old)) return;
                 ids.set(item, old);
                 taken.add(old);
             });
@@ -118,7 +121,8 @@ export class FileStorage {
         return {
             id,
             originalName: item.title || item.name || 'Unnamed',
-            displayName: existingNode?.displayName || item.title || item.name || 'Unnamed',
+            // 自分で付けた名前だけを引き継ぐ。付けていなければ、TACT での今の名前を出す。
+            displayName: (existingNode && existingNode.displayName !== existingNode.originalName && existingNode.displayName) || item.title || item.name || 'Unnamed',
             type: isFolder ? 'folder' : 'file',
             url: item.url,
             webLinkUrl: item.webLinkUrl,
@@ -255,6 +259,8 @@ export class FileStorage {
         this.loadFromStorage();
         const node = this.nodes.get(id) ?? mine;
         if (!node) return false;
+        // この画面を開いた後に資料が入れ替わり、同じ ID が別の資料を指していることがある。
+        if (mine?.url && node.url && mine.url !== node.url) return false;
         this.nodes.set(id, node);
 
         const { displayName } = node;

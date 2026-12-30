@@ -3,6 +3,7 @@ import { TactApiClient } from "../features/tact/tact-api";
 import { Explorer, fileKind, formatSize } from "../features/tact/explorer";
 import { addToPersonal, courseFiles, createPersonalFolder, isSaved, markSaved, movePersonal, personalTree, removePersonal } from "../features/tact/library";
 import { parseContentTime } from "../features/tact/file-storage";
+import { isNussLink, saveName, withExtension } from "../features/shared/tree-ui";
 
 // chrome.storage の代わり
 const store: Record<string, any> = {};
@@ -181,4 +182,72 @@ test("題に拡張子が無い資料も、URL のファイル名から種類が�
     expect(fileKind(node)).toBe("PDF");
     const [shortcut] = personalTree(await addToPersonal("", [node])).filter(({ name }) => name === "授業資料");
     expect(fileKind(shortcut)).toBe("PDF");
+    // 題の末尾が「.3」でも、URL のファイル名から種類が分かる。
+    const [versioned] = new TactApiClient().buildFileTree([{ ...plain, title: "講義資料 Ver.3" }]).children!.flatMap(function leaves(node: any): any[] { return node.type === "file" ? [node] : node.children.flatMap(leaves); });
+    expect(fileKind(versioned)).toBe("PDF");
+});
+
+test("題に拡張子が無い資料は、元のファイルの拡張子を付けて保存する", () => {
+    expect(withExtension("第1回資料", "lec1.pdf")).toBe("第1回資料.pdf");
+    expect(withExtension("講義資料 Ver.3", "lec3.pdf")).toBe("講義資料 Ver.3.pdf"); // 「.3」は拡張子ではない
+    // 保存名は、TACT に置かれたファイルの名前（URL の末尾）から付ける。数字だけの拡張子も、実物の名前なら付ける。
+    const tact = (name: string, file: string) => saveName({ type: "file", name, url: `/access/content/group/n_1/${file}` });
+    expect([tact("第3回", "lec3.pdf"), tact("講義資料 Ver.3", "lec3.pdf"), tact("第1部", "data.001"), tact("第3回", "lec3"), tact("conf.yaml", "conf.txt")])
+        .toEqual(["第3回.pdf", "講義資料 Ver.3.pdf", "第1部.001", "第3回", "conf.yaml"]);
+    // NUSS などリンクの資料は、題が「lec3.pptx」でも中身は別の種類のことがある。保存名は題からも URL からも決めず、取得した時に NUSS 側の名前から付ける。
+    const nuss = { type: "file" as const, url: "/access/content/group/n_1/https%3A__nuss.nagoya-u.ac.jp_s_AbC123", webLinkUrl: "https://nuss.nagoya-u.ac.jp/s/AbC123" };
+    expect([saveName({ ...nuss, name: "第3回", original: "lec3.pptx" }), saveName({ ...nuss, name: "第3回", original: "第3回資料 by Dr.Ito" })]).toEqual(["第3回", "第3回"]);
+    // リンク先の欄が無く、TACT 側の URL にリンクが埋まっているだけの資料も同じ。
+    expect([saveName({ type: "file", name: "第3回", original: "lec3.pptx", url: nuss.url }), saveName({ type: "file", name: "大学HP", url: "/access/content/group/n_1/https:__www.nagoya-u.ac.jp" })]).toEqual(["第3回", "大学HP"]);
+    // NUSS 側の名前からは、数字だけの拡張子も付ける。題に付けた拡張子はそのまま。
+    expect([withExtension("data", "data.001"), withExtension("講義資料 Ver.3", "lec3.pdf"), withExtension("lab.v", "lab_v.txt")]).toEqual(["data.001", "講義資料 Ver.3.pdf", "lab.v"]);
+    expect([withExtension("資料.pdf", "x.docx"), withExtension("動画.MP4"), withExtension("書庫.7z", "a.zip")]).toEqual(["資料.pdf", "動画.MP4", "書庫.7z"]);
+    // 辞書に無い種類も、元のファイル名から付ける。もう付いていれば重ねない。
+    expect([withExtension("図面", "a.dwg"), withExtension("図面.DWG", "a.dwg"), withExtension("NUSSのリンク"), withExtension("R", "intro.pdf")]).toEqual(["図面.dwg", "図面.DWG", "NUSSのリンク", "R.pdf"]);
+    const explorer = new Explorer({ onRename: () => true, onReload: async () => undefined });
+    explorer.update(new TactApiClient().buildFileTree([folder, { ...file, title: "第1回資料", url: "/access/content/group/n_1/lec1.pdf" }]).children!);
+    const files = (explorer as any).filesIn((explorer as any).rows.map(({ item }: any) => item));
+    expect(files.map(({ filename }: any) => filename)).toEqual(["第1回資料.pdf"]);
+});
+
+test("名前に NUSS のホスト名が入っているだけの資料は、TACT の資料として扱う", () => {
+    expect(isNussLink("https://tact.ac.thers.ac.jp/access/content/group/n_1/nuss.nagoya-u.ac.jp_ログイン方法.pdf")).toBe(false);
+    expect(isNussLink("https://nuss.nagoya-u.ac.jp/s/AbC123")).toBe(true);
+    expect(isNussLink("https://tact.ac.thers.ac.jp/access/content/group/n_1/https%3A__nuss.nagoya-u.ac.jp_s_AbC123")).toBe(true);
+});
+
+test("先生が TACT で名前を変えても、同じ資料として扱い、自分で付けた名前は残す", () => {
+    localStorage.clear();
+    const base = "https://x/access/content/group/n_1/";
+    const items = (folderTitle: string, fileTitle: string) => [
+        { title: folderTitle, type: "collection", container: "/content/group/n_1/", url: `${base}day1/` },
+        { title: fileTitle, type: "file", container: "/content/group/n_1/day1/", url: `${base}day1/a.pdf` },
+        { title: "演習", type: "file", container: "/content/group/n_1/day1/", url: `${base}day1/b.pdf` },
+    ];
+    const api = new TactApiClient();
+    const tree = () => courseFiles(api.buildFileTreeFromStorage().children)[0];
+    api.setContent("n_1", items("第1回", "資料"));
+    const before = tree(), [a, b] = before.children!;
+    expect(api.renameItem(b.nodeId!, "自分の演習")).toBe(true);
+    api.setContent("n_1", items("第1回（改）", "配布資料"));
+    const after = tree();
+    expect([after.nodeId, after.name]).toEqual([before.nodeId, "第1回（改）"]); // 自分のフォルダからのリンクは nodeId で引く
+    expect(after.children!.map(({ nodeId, name }) => [nodeId, name])).toEqual([[a.nodeId, "配布資料"], [b.nodeId, "自分の演習"]]);
+});
+
+test("開いたままの画面に残る、消えた資料の名前を変えても、同じ ID を引き継いだ別の資料には付かない", () => {
+    localStorage.clear();
+    const item = (file: string) => [{ title: "資料", type: "file", container: "/content/group/n_1/", url: `https://x/access/content/group/n_1/${file}` }];
+    const tree = (api: TactApiClient) => courseFiles(api.buildFileTreeFromStorage().children)[0];
+    const old = new TactApiClient();
+    old.setContent("n_1", item("f0.pdf"));
+    const { nodeId } = tree(old);
+    // 先生が資料を消し、あとから同じ題で上げ直した。別のタブがそれぞれを取り込み、空いた ID が新しい資料に付く。
+    const fresh = new TactApiClient();
+    fresh.setContent("n_1", []);
+    fresh.setContent("n_1", item("f4.pdf"));
+    expect(tree(fresh).nodeId).toBe(nodeId);
+    expect(old.renameItem(nodeId!, "消えた方の名前")).toBe(false);
+    expect(tree(fresh).name).toBe("資料");
+    expect(fresh.renameItem(nodeId!, "新しい方の名前")).toBe(true);
 });

@@ -145,6 +145,7 @@ const compiler = webpack({
     // テストの型エラーで画面への反映が止まらないよう、拡張に入るファイルだけを調べる。
     module: { rules: [{ test: /\.tsx?$/, exclude: /node_modules/, use: { loader: "ts-loader", options: { onlyCompileBundledFiles: true } } }] },
     output: { ...config.output, path: OUT },
+    devtool: "inline-source-map", // 開発版は元のソースで調べられるようにする
     optimization: { minimize: false },
     plugins: [
         ...config.plugins,

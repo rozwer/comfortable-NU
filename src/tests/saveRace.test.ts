@@ -86,3 +86,17 @@ test("既読にする時、別のタブで増えて隠した課題を消さな�
     await markAssignmentsRead("host", new Assignment(course, [entry("1")], false));
     expect(data.host[key][0].entries.map(({ id, checkTimestamp }: any) => [id, checkTimestamp ?? null])).toEqual([["1", null], ["2", "2099/01/01/00"]]);
 });
+
+test("取得に失敗して保存した一覧に無い講義の課題も、非表示にできる", async () => {
+    const course = new Course("c", "回路", "https://x/portal/site/c"), due = Date.now() / 1000 + 86400;
+    document.body.innerHTML = '<div class="fav-sites-entry"><div><a href="https://x/portal/site/c" title="回路">回路</a></div></div>';
+    data["cache:assignments:c"] = { at: Date.now(), data: [{ id: "1", title: "演習" }] };
+    const key = require("../constant").AssignmentsStorage;
+    const entry = new AssignmentEntry("1", "演習", due, due, false);
+    entry.checkTimestamp = "2099/01/01/00";
+    await entry.save("host");
+    expect(data.host[key]).toMatchObject([{ course: { id: "c", name: "回路" }, entries: [{ id: "1", checkTimestamp: "2099/01/01/00" }] }]);
+    data.host[key] = [];
+    await markAssignmentsRead("host", new Assignment(course, [entry], false));
+    expect(data.host[key]).toMatchObject([{ course: { id: "c" }, isRead: true, entries: [{ id: "1" }] }]);
+});

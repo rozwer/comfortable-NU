@@ -4,6 +4,7 @@
 
 import { mockAssignmentEntry } from "./mock/generator";
 import { Settings } from "../features/setting/types";
+import { decodeSettings } from "../features/setting/decode";
 import { getClosestTime } from "../utils";
 import { EntryProtocol } from "../features/entity/type";
 import { MaxTimestamp } from "../constant";
@@ -150,4 +151,11 @@ describe("getFetchTime(showCompleted)", () => {
         const output = getClosestTime(settings, input);
         expect(output).toBe(600);
     });
+});
+
+test("取り置き時間に保存された空欄（null）や負の数は、初めの値に戻す", () => {
+    const initial = new Settings().cacheInterval;
+    expect(decodeSettings({ cacheInterval: { assignment: null, quiz: -5 } }).cacheInterval).toEqual(initial);
+    expect(decodeSettings({ cacheInterval: { assignment: 0, quiz: 30 } }).cacheInterval).toEqual({ assignment: 0, quiz: 30 });
+    expect(decodeSettings({}).cacheInterval).toEqual(initial);
 });

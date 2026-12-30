@@ -44,7 +44,8 @@ function SubmittedAddMemoBox(props: {
 
     // 既存の締め切り時間があれば使用する
     const formatDueDate = (timestamp?: number): string => {
-        if (!timestamp || timestamp === MaxTimestamp) return defaultDueDate();
+        // 締切を過ぎてから出した課題は、過ぎた日時のままでは追加できない。
+        if (!timestamp || timestamp === MaxTimestamp || timestamp * 1000 <= Date.now()) return defaultDueDate();
         const date = new Date(timestamp * 1000); // UnixタイムスタンプをJSの日付に変換
         
         // 日本時間（JST）でdatetime-local形式に変換
@@ -173,6 +174,8 @@ export function SubmittedEntryList(props: {
     onToggleMemoBox: (show: boolean) => void;
 }) {
     const [selected, setSelected] = useState<EntryWithCourse | null>(null);
+    // 閉じたら選んだ課題を忘れ、上の + で開き直した時は空の欄から始める。
+    useEffect(() => { if (!props.showMemoBox) setSelected(null); }, [props.showMemoBox]);
     const addMemo: EntryAction = {
         icon: "plus",
         label: useTranslation("todo_box_add"),

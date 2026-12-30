@@ -7,7 +7,8 @@ const MODE = process.env.NODE_ENV || "development"
 
 module.exports = {
     mode: MODE,
-    devtool: "inline-source-map",
+    // 配布版に入れると本体が 5 倍の大きさになり、TACT のページを開くたびに読まれる。
+    devtool: MODE === "production" ? false : "inline-source-map",
     entry: {
         background: `${__dirname}/src/background.ts`,
         content_script: `${__dirname}/src/content_script.ts`,
